@@ -142,6 +142,11 @@ const TERM_LINES = [
     整列于是比代码还高、逐行对不上代码行。这块是那条回归的靶子（不是取景主角，语言用 `text`）。 */
 const LONG_BLOCK_LINES = Array.from({ length: 120 }, (_, i) => `const v${i + 1} = ${i + 1};`);
 
+/** 空行对齐靶子块（#346）：中间留连续空行。空行的块级 span 没有字，高度下限若缺失就塌成 0，
+    而行号槽照常编号占位，整列逐行对不上。这块锁两件事：空行占一行高（不是 0）、行号逐行对齐。
+    语言用 `python`，与既有 js / term / text 三块按语言取块互不撞车。 */
+const BLANK_LINES = ['const a = 1;', '', '', '', 'const b = 2;'];
+
 /** 一个不含空格的长标识符 + 一条长 URL：两者都能把正文列顶宽，除非正文允许在词内断行。 */
 const LONG_TOKEN = 'studymate_pane_widths_v1_override_for_narrow_canvas_scenarios_' + 'x'.repeat(24);
 const LONG_URL = 'https://example.com/docs/very/long/path/that/never/breaks/' + 'segment-'.repeat(6) + 'end';
@@ -206,6 +211,9 @@ function subjectFiles(dirName, { slug, name, touched }) {
     // 行号槽宽度的靶子块：120 行，号到三位数。排在最末——前面那几条读数（按语言取块、
     // 题目标记滚进视口）量的位置都不受它影响，回归也不会因为夹具变长而误伤。
     '```text', ...LONG_BLOCK_LINES, '```', '',
+    // 空行对齐靶子块（#346）：连续 3 个空行。排在最末，按语言 `python` 单独取块，
+    // 不影响前面 js / term / text 三块的既有读数。
+    '```python', ...BLANK_LINES, '```', '',
   ].join('\n');
 
   return {
@@ -470,6 +478,7 @@ const PROBE = `(() => {
             tier: (/(?:^|\\s)smb-code__line--(\\w+)/.exec(el.className) || [])[1] || null,
             color: s.color, background: s.backgroundColor,
             top: px(el.getBoundingClientRect().top),
+            height: px(el.getBoundingClientRect().height),
             num: nums[i] ? nums[i].textContent.trim() : null,
             numTop: nums[i] ? px(nums[i].getBoundingClientRect().top) : null,
           };
@@ -571,6 +580,8 @@ const PROBE = `(() => {
         term: describe(pick('term')),
         // 行号槽宽度的靶子：120 行、号到三位数的那一块
         long: describe(pick('text')),
+        // #346：连续空行的靶子块（空行占一行高 + 逐行对齐）
+        blank: describe(pick('python')),
         // ::: code 那一块由**槽元素反查**它所属的块（不按语言取——语言可能与围栏撞车）
         slot: (() => {
           const el = document.querySelector('.smb-code__caption');
@@ -843,6 +854,23 @@ try {
         JSON.stringify(long && long.gutter && { count: long.gutter.count,
           last: long.gutter.nums[long.gutter.nums.length - 1],
           offsets: long.rows.slice(0, 3).map((r) => [r.top, r.numTop]) }));
+      /* #346：连续空行的靶子块。判据两条——① 行号数 = 代码行数，逐行对齐（口径与上面两块一致，
+         |top − numTop| ≤ 1px）；② 空行占一行高：空行高度 ≈ 非空行高度，不许塌成 0。 */
+      const blank = c115 && c115.blank;
+      const blankRows = blank ? blank.rows : [];
+      const blankNonEmpty = blankRows.filter((r) => r.text !== '');
+      const blankEmpty = blankRows.filter((r) => r.text === '');
+      const blankRefH = blankNonEmpty.length ? blankNonEmpty[0].height : 0;
+      check(`${tag} 含连续空行的代码块：行号 ${BLANK_LINES.length} 个 = 代码 ${BLANK_LINES.length} 行、逐行对齐`,
+        !!blank && !!blank.gutter && blank.gutter.count === BLANK_LINES.length
+        && blank.rows.length === BLANK_LINES.length
+        && blank.rows.every((r) => r.num !== null && Math.abs(r.top - r.numTop) <= 1),
+        JSON.stringify(blank && blank.gutter && { count: blank.gutter.count,
+          offsets: blank.rows.map((r) => [r.top, r.numTop]) }));
+      check(`${tag} 空行占一行高（≈ 非空行 ${blankRefH}px，不是 0）`,
+        !!blank && blankEmpty.length === 3 && blankNonEmpty.length === 2
+        && blankEmpty.every((r) => r.height > 0 && Math.abs(r.height - blankRefH) <= 1.5),
+        JSON.stringify(blankRows.map((r) => [r.text === '' ? '∅' : r.text, r.height])));
       /* 第三条直接对准病根：不是「折完还对不对齐」，而是「号到底装不装得进槽」。
          判据看的是 boxes 里的 singleW（不折行时要占多宽）——折行的号在 DOM 里只占最宽
          那一列字（旧 CSS 实测两位数折成上下两行、range 只剩 6.6px），拿「现在占的宽」
