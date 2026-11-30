@@ -993,6 +993,13 @@ try {
 // 新交互用真实 React 验：原有 mini-react 会整树重建，不能验证选区保持。
 try {
   const { root, workspace } = makeWorkspace();
+  const lessonPath = path.join(workspace, '.learning/subjects/demo/lessons/1-变量.md');
+  const original = fs.readFileSync(lessonPath, 'utf8');
+  const code = Array.from({ length: 125 }, (_, i) => i === 111
+    ? 'client.query_points({ limit: 2 });' : 'const value' + i + ' = ' + i + ';');
+  fs.writeFileSync(lessonPath, original + '\n```js\n' + code.join('\n')
+    + '\n```\n\n`query_points` 接收查询参数，`missing_method` 不在代码中，重复对照 `query_points`。\n'
+    + '\n- 列表里调用 `query_points`\n\n| 方法 | 说明 |\n| --- | --- |\n| `query_points` | 查询 |\n');
   fixture = buildFixture(root, readLibrary({ workspace }));
 
   await session.scene('manual-quote-real-react', async (ctx) => {
@@ -1050,11 +1057,94 @@ try {
     check('[手动引用] 明确追加引用保留已写问题，问答保持展开',
       appended.embedded && appended.chipCount === 2 && appended.chips[0].ref === before.chips[0].ref
       && appended.draftText.includes('我手写的问题') && appended.serialized[1]?.includes(again.text.trim()), JSON.stringify(appended));
-    return { selection, draft: appended.draftText };
   });
 
+  await session.scene('code-explanation-real-react', async (ctx) => {
+    await openLesson(ctx);
+    await ctx.evaluate(`document.querySelector('[data-proto="code-reference"]').scrollIntoView({block:'center',behavior:'instant'})`);
+    const before = await ctx.evaluate(`(() => {
+      const body = document.querySelector('.smb-center__body');
+      return { scroll: body.scrollTop, height: body.scrollHeight,
+        row: document.querySelector('.smb-table-wrap').getBoundingClientRect().top };
+    })()`);
+    await ctx.evaluate(`document.querySelectorAll('p [data-proto="code-reference"]')[1].click()`);
+    const peek = await ctx.evaluate(`(() => {
+      const el = document.querySelector('[data-proto="code-peek"]');
+      const body = document.querySelector('.smb-center__body');
+      const refs = [...document.querySelectorAll('[data-proto="code-reference"]')];
+      const number = document.querySelector('.smb-code__ln--match');
+      const code = document.querySelector('.smb-code__line--match');
+      const marker = getComputedStyle(number, '::after');
+      const glyph = document.createRange();
+      glyph.setStart(code.firstChild, 0);
+      glyph.setEnd(code.firstChild, 1);
+      const gutter = number.getBoundingClientRect();
+      const markerLeft = gutter.left + parseFloat(marker.left);
+      const markerRight = markerLeft + parseFloat(marker.width);
+      return { text: el?.textContent, hosts: refs.map(ref => ref.closest('p, li, td')?.tagName),
+        marks: el?.querySelectorAll('mark').length, line: !!el?.querySelector('[data-no="112"]'),
+        original: document.querySelectorAll('.smb-code__line--match').length,
+        markerInGap: gutter.right < markerLeft && markerRight < code.closest('pre').getBoundingClientRect().left
+          && markerRight < glyph.getBoundingClientRect().left
+          && gutter.top === code.getBoundingClientRect().top,
+        scroll: body.scrollTop, height: body.scrollHeight,
+        row: document.querySelector('.smb-table-wrap').getBoundingClientRect().top,
+        expanded: refs.map(ref => ref.getAttribute('aria-expanded')),
+        underline: getComputedStyle(refs[1].querySelector('code')).textDecorationStyle };
+    })()`);
+    check('[代码对照] 段落、列表和表格只给匹配的名称提供入口，预览显示原行号和高亮',
+      JSON.stringify(peek.hosts) === JSON.stringify(['P', 'P', 'LI', 'TD'])
+      && peek.marks === 1 && peek.line && peek.original === 1 && peek.underline === 'solid'
+      && peek.text.includes('query_points({ limit: 2 })'), JSON.stringify(peek));
+    check('[代码对照] 匹配行强调线位于行号与首字符之间', peek.markerInGap, JSON.stringify(peek));
+    check('[代码对照] 只有点击的那一处展开，预览不推动正文',
+      peek.expanded.join(',') === 'false,true,false,false'
+      && peek.scroll === before.scroll && peek.height === before.height && peek.row === before.row, JSON.stringify({ before, peek }));
+    await ctx.evaluate(`(() => {
+      const jump = document.querySelector('[data-proto="code-peek"] button');
+      jump.focus();
+      jump.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); }
+      });
+    })()`);
+    await session.send('Input.dispatchKeyEvent', {type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await session.send('Input.dispatchKeyEvent', {type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    check('[代码对照] Esc 关闭浮窗、撤销高亮并把焦点还给第二个同名词', await ctx.evaluate(`
+      !document.querySelector('.smb-code-match, [data-proto="code-peek"]')
+      && document.activeElement === document.querySelectorAll('p [data-proto="code-reference"]')[1]`));
+
+    await ctx.evaluate(`document.querySelector('li [data-proto="code-reference"]').click()`);
+    await clickAt(session, { x: 10, y: 10 });
+    check('[代码对照] 点浮窗外关闭预览', await ctx.evaluate(`!document.querySelector('[data-proto="code-peek"]')`));
+
+    await ctx.evaluate(`document.querySelector('td [data-proto="code-reference"]').click()`);
+    await ctx.evaluate(`document.querySelector('[data-proto="code-peek"] button').click()`);
+    check('[代码对照] 查看完整代码会关闭浮窗，并聚焦原代码的匹配行', await ctx.evaluate(`
+      !document.querySelector('[data-proto="code-peek"]')
+      && document.activeElement.matches('.smb-code__line--match')
+      && document.activeElement.textContent.includes('query_points({ limit: 2 })')`));
+    return peek;
+  });
+  await session.scene('code-explanation-narrow-dark', async (ctx) => {
+    await session.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 900, deviceScaleFactor: 1, mobile: false });
+    await openLesson(ctx);
+    await ctx.evaluate(`document.body.setAttribute('data-ds-dark-theme', '');
+      document.querySelector('[data-proto="code-reference"]').scrollIntoView({block:'center',behavior:'instant'});
+      document.querySelector('[data-proto="code-reference"]').click();`);
+    await ctx.sleep(150);
+    const result = await ctx.evaluate(`(() => {
+      const el = document.querySelector('[data-proto="code-peek"]'); const r = el.getBoundingClientRect();
+      return { left:r.left, right:r.right, top:r.top, bottom:r.bottom, width:innerWidth, height:innerHeight,
+        pageOverflow:document.documentElement.scrollWidth - innerWidth,
+        text:el.querySelector('mark').textContent };
+    })()`);
+    check('[代码对照] 窄屏暗色中片段完整留在视口内、不撑宽页面',
+      result.left >= 0 && result.right <= result.width && result.top >= 0 && result.bottom <= result.height
+      && result.pageOverflow === 0 && result.text === 'query_points', JSON.stringify(result));
+    return result;
+  });
 } catch (error) {
-  check('真实 React 的手动引用回归跑完', false, String(error));
+  check('真实 React 的手动引用与代码对照回归跑完', false, String(error));
 }
 
 console.log(failures ? `\n${failures} 条失败` : '\n全部通过');
