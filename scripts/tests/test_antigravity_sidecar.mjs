@@ -134,14 +134,18 @@ async function appFor(plugin) {
   assert.ok(fs.existsSync(main), `构建产物缺少 ${main}`);
   const module = await import(`${pathToFileURL(main).href}?t=${Date.now()}`);
   const app = module.createReaderApp();
-  apps.set(key, app);
-  return app;
+  const entry = { app, parseWsParam: module.parseWsParam };
+  apps.set(key, entry);
+  return entry;
 }
 
 function workspaceUri(ws) {
   const posix = path.resolve(ws).split(path.sep).join('/');
-  const drive = posix.replace(/^([A-Za-z]):/, '$1%3A');
-  return `file:///${drive.replace(/^\/+/, '')}`;
+  const encoded = posix.split('/').map((part, index) => {
+    if (index === 0 && /^[A-Za-z]:$/.test(part)) return part.replace(':', '%3A');
+    return encodeURIComponent(part);
+  }).join('/');
+  return `file:///${encoded.replace(/^\/+/, '')}`;
 }
 
 async function libraryOf(app, ws) {
@@ -154,7 +158,7 @@ async function libraryOf(app, ws) {
 
 test('1. 静态页面与资源路由：页面、宿主脚本与五个 React vendor 全部 200', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app } = await appFor(plugin);
   const pages = [
     ['/', 'text/html'],
     ['/preload.js', 'application/javascript'],
@@ -212,7 +216,7 @@ test('2. Vendor 运行时兜底：删掉产物 vendor/ 后仍能动态生成；�
   try {
     // 仓库 devDependencies 里有一份 React：显式指过去，测试不依赖全局 npm。
     process.env.STUDYMATE_REACT_DIR = path.join(root, 'node_modules');
-    const app = await appFor(copy);
+    const { app } = await appFor(copy);
     for (const route of ['/vendor/react.production.js', '/vendor/react-jsx-runtime.production.js']) {
       const response = await app.requestPage(route);
       assert.equal(response.status, 200, `${route} 应能运行期兜底生成`);
@@ -238,7 +242,7 @@ test('2. Vendor 运行时兜底：删掉产物 vendor/ 后仍能动态生成；�
 
 test('3. GET library：空工作区、损坏科目隔离、ws 的 file:// 与 %3A 编码', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app, parseWsParam } = await appFor(plugin);
 
   const empty = makeWorkspace(t, { empty: true });
   const blank = await app.requestApi('GET', '/api/studymate/library', { query: { ws: empty.ws } });
@@ -258,7 +262,16 @@ test('3. GET library：空工作区、损坏科目隔离、ws 的 file:// 与 %3
   assert.match(mixed.unreadable[0].error, /subject\.yaml/);
 
   const uri = workspaceUri(ws.ws);
-  assert.match(uri, /%3A/, 'Windows 盘符必须被 %3A 编码，测试才真的走了解码分支');
+  assert.match(uri, /^file:\/\/\//);
+  if (process.platform === 'win32') {
+    assert.match(uri, /%3A/, 'Windows 盘符必须被 %3A 编码，测试才真的走了解码分支');
+  }
+  // 跨平台校验：Windows 风格 %3A 编码盘符在任意系统上都必须能解码成绝对路径。
+  const winDecoded = parseWsParam(JSON.stringify(['file:///C%3A/StudyMate%201']));
+  assert.equal(winDecoded.length, 1);
+  assert.ok(winDecoded[0].includes('StudyMate 1'), winDecoded[0]);
+  assert.ok(winDecoded[0].includes(':'), winDecoded[0]);
+
   const viaJson = await app.requestApi('GET', '/api/studymate/library', {
     query: { ws: JSON.stringify([uri]) },
   });
@@ -273,7 +286,7 @@ test('3. GET library：空工作区、损坏科目隔离、ws 的 file:// 与 %3
 
 test('4. POST attempts：首次写入、版本冲突、幂等重放、缺字段与越界', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app } = await appFor(plugin);
   const ws = makeWorkspace(t);
   const lib = await libraryOf(app, ws.ws);
   const baseline = lib.subjects[0].nodes[0].attempts.version;
@@ -323,7 +336,7 @@ test('4. POST attempts：首次写入、版本冲突、幂等重放、缺字段�
 
 test('5. POST annotations：落盘、旧版本 409、非法 node 400', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app } = await appFor(plugin);
   const ws = makeWorkspace(t);
   const lib = await libraryOf(app, ws.ws);
   const baseline = lib.subjects[0].nodes[0].annotations.version;
@@ -372,7 +385,7 @@ test('5. POST annotations：落盘、旧版本 409、非法 node 400', async (t)
 
 test('6. GET/POST reference：写入 notes.md、读回、缺失/穿越 404、旧版本 409', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app } = await appFor(plugin);
   const ws = makeWorkspace(t);
   const lib = await libraryOf(app, ws.ws);
   const baseline = lib.subjects[0].reference_version;
@@ -419,7 +432,7 @@ test('6. GET/POST reference：写入 notes.md、读回、缺失/穿越 404、旧
 
 test('7. GET asset：SVG 的 MIME 与 no-store，路径穿越 404', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app } = await appFor(plugin);
   const ws = makeWorkspace(t);
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>\n';
   fs.mkdirSync(path.join(ws.subjectDir, 'assets'), { recursive: true });
@@ -443,7 +456,7 @@ test('7. GET asset：SVG 的 MIME 与 no-store，路径穿越 404', async (t) =>
 
 test('8. GET tasks 与 POST lab-run：任务板形状与非法请求体 400', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app } = await appFor(plugin);
   const tasks = await app.requestApi('GET', '/api/studymate/tasks');
   assert.equal(tasks.status, 200);
   assert.equal(typeof tasks.json.at, 'string');
@@ -459,7 +472,7 @@ test('8. GET tasks 与 POST lab-run：任务板形状与非法请求体 400', as
 
 test('9. GET status：ok、workspace、initialized、subjects、watch', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app } = await appFor(plugin);
   const ws = makeWorkspace(t);
   const status = await app.requestApi('GET', '/api/studymate/status', { query: { ws: ws.ws } });
   assert.equal(status.status, 200);
@@ -475,7 +488,7 @@ test('9. GET status：ok、workspace、initialized、subjects、watch', async (t
 
 test('10. GET/POST notes：空域、资源落盘、旧版本 409、布局、未知 operation 400', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app } = await appFor(plugin);
   const ws = makeWorkspace(t);
 
   const empty = await app.requestApi('GET', '/api/studymate/notes', { query: { ws: ws.ws } });
@@ -526,7 +539,7 @@ test('10. GET/POST notes：空域、资源落盘、旧版本 409、布局、未�
 
 test('11. GET poll-version：修改、同数删建、超过 605 个文件都改变令牌', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app } = await appFor(plugin);
   const ws = makeWorkspace(t);
   const poll = async () => {
     const result = await app.requestApi('GET', '/api/studymate/poll-version', { query: { ws: ws.ws } });
@@ -563,7 +576,7 @@ test('11. GET poll-version：修改、同数删建、超过 605 个文件都改�
 
 test('12. GET math/*：CSS、JS、woff2 的精确 MIME 与未知路径 404', async (t) => {
   const { plugin } = buildOnce();
-  const app = await appFor(plugin);
+  const { app } = await appFor(plugin);
   const font = fs.readdirSync(path.join(root, 'lib', 'katex', 'fonts')).filter((name) => name.endsWith('.woff2')).sort()[0];
   assert.ok(font, '仓库里应随包发 KaTeX 字体');
 

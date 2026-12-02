@@ -107,23 +107,59 @@
       });
     }
 
-    function updateDraftOccurrence(sessionId, nextOcc) {
+    var occSeq = 0;
+
+    function applyDraftOccurrences(sessionId, nextList) {
       var store = getDraftStore(sessionId);
-      var clip = nextOcc ? String(nextOcc.clipboardText || '') : '';
-      if (clip.length > MAX_DRAFT_CHARS) {
-        clip = clip.slice(0, MAX_DRAFT_CHARS);
-        console.warn('[studymate] 引用片段超过 ' + MAX_DRAFT_CHARS + ' 字符，已截断');
+      var occurrences = [];
+      var draftParts = [];
+      var totalChars = 0;
+      for (var i = 0; i < nextList.length; i++) {
+        var item = nextList[i];
+        if (!item) continue;
+        var clip = String(item.clipboardText || '');
+        var room = Math.max(0, MAX_DRAFT_CHARS - totalChars);
+        if (clip.length > room) {
+          clip = clip.slice(0, room);
+          console.warn('[studymate] 引用片段总长超过 ' + MAX_DRAFT_CHARS + ' 字符，已截断');
+        }
+        var offset = totalChars;
+        totalChars += clip.length;
+        draftParts.push(clip);
+        occurrences.push(Object.assign({}, item, {
+          occurrenceId: item.occurrenceId || ('occ-' + (++occSeq)),
+          offset: offset,
+          length: clip.length,
+        }));
       }
       store.rev += 1;
       store.state = {
-        draft: clip,
+        draft: draftParts.join(''),
         draftRev: store.rev,
-        occurrences: nextOcc ? [Object.assign({}, nextOcc, { offset: 0, length: clip.length })] : [],
-        selection: { start: nextOcc ? 1 : 0, end: nextOcc ? 1 : 0 },
-        caret: nextOcc ? 1 : 0,
-        detectText: nextOcc ? '￼' : '',
+        occurrences: occurrences,
+        selection: { start: occurrences.length, end: occurrences.length },
+        caret: occurrences.length,
+        detectText: occurrences.length > 0 ? '\uFFFC'.repeat(occurrences.length) : '',
       };
       notifyDraft(store);
+    }
+
+    function appendDraftOccurrence(sessionId, nextOcc) {
+      var store = getDraftStore(sessionId);
+      var current = store.state.occurrences || [];
+      if (nextOcc && current.some(function (item) { return item.ref === nextOcc.ref; })) return;
+      applyDraftOccurrences(sessionId, current.concat(nextOcc ? [nextOcc] : []));
+    }
+
+    function removeDraftOccurrenceSpan(sessionId, span) {
+      var store = getDraftStore(sessionId);
+      var current = store.state.occurrences || [];
+      if (!span || typeof span.start !== 'number' || typeof span.end !== 'number') {
+        applyDraftOccurrences(sessionId, []);
+        return;
+      }
+      var next = current.filter(function (_, idx) { return idx < span.start || idx >= span.end; });
+      applyDraftOccurrences(sessionId, next);
     }
 
     /* 建好的答疑会话必须出现在面板的会话下拉里：监听 qa/session 的应答。 */
@@ -173,29 +209,30 @@
       var sentHistory = historyState[0];
       var setSentHistory = historyState[1];
 
-      var occ = snap && snap.occurrences && snap.occurrences[0] ? snap.occurrences[0] : null;
+      var occs = (snap && Array.isArray(snap.occurrences)) ? snap.occurrences : [];
       var quoteState = React.useState('');
       var serializedQuote = quoteState[0];
       var setSerializedQuote = quoteState[1];
 
       React.useEffect(function () {
-        if (!occ) {
+        if (occs.length === 0) {
           setSerializedQuote('');
           return;
         }
-        var fallback = String(occ.clipboardText || '');
-        if (registeredQuoteSource && registeredQuoteSource.codec
-          && typeof registeredQuoteSource.codec.serialize === 'function') {
-          var cancelled = false;
-          Promise.resolve(registeredQuoteSource.codec.serialize(occ.ref)).then(function (value) {
-            if (!cancelled) setSerializedQuote(typeof value === 'string' && value ? value : fallback);
-          }).catch(function () {
-            if (!cancelled) setSerializedQuote(fallback);
-          });
-          return function () { cancelled = true; };
-        }
-        setSerializedQuote(fallback);
-      }, [occ]);
+        var cancelled = false;
+        var hasCodec = !!(registeredQuoteSource && registeredQuoteSource.codec
+          && typeof registeredQuoteSource.codec.serialize === 'function');
+        Promise.all(occs.map(function (item) {
+          var fallback = String(item.clipboardText || '');
+          if (!hasCodec) return Promise.resolve(fallback);
+          return Promise.resolve(registeredQuoteSource.codec.serialize(item.ref)).then(function (value) {
+            return (typeof value === 'string' && value) ? value : fallback;
+          }).catch(function () { return fallback; });
+        })).then(function (parts) {
+          if (!cancelled) setSerializedQuote(parts.filter(Boolean).join('\n\n---\n\n'));
+        });
+        return function () { cancelled = true; };
+      }, [snap]);
 
       function buildPrompt(userText) {
         var parts = ['[StudyMate 局部答疑]'];
@@ -241,7 +278,7 @@
             }].concat(prev).slice(0, 5);
           });
           setQuestion('');
-          if (occ) updateDraftOccurrence(sessionId || 'default', null);
+          if (occs.length > 0) applyDraftOccurrences(sessionId || 'default', []);
           setStatusMsg(newConversation
             ? '已创建独立答疑对话，请在左侧会话列表查看回复。'
             : '已发送到当前 Antigravity 对话，请在左侧聊天区查看回复。');
@@ -286,8 +323,8 @@
         ),
         h('textarea', {
           className: 'smb-ag-ask__textarea',
-          placeholder: occ
-            ? '针对上方引用片段输入你的问题（回车可直接发送）…'
+          placeholder: occs.length > 0
+            ? '针对上方 ' + occs.length + ' 条引用片段输入你的问题（回车可直接发送）…'
             : '输入关于本课的疑问（也可在左侧正文划选段落后点「就这段问一句」）…',
           value: question,
           maxLength: MAX_DRAFT_CHARS,
@@ -410,18 +447,18 @@
             },
             insertReference: function (insert) {
               if (!insert) return false;
-              updateDraftOccurrence(sid, insert);
+              appendDraftOccurrence(sid, insert);
               return true;
             },
-            insertText: function (text) {
+            insertText: function (text, span) {
               if (text === '') {
-                updateDraftOccurrence(sid, null);
+                removeDraftOccurrenceSpan(sid, span);
                 return true;
               }
               return false;
             },
             setDraft: function (text) {
-              if (!text) updateDraftOccurrence(sid, null);
+              if (!text) applyDraftOccurrences(sid, []);
               return true;
             },
             notify: function () {},
