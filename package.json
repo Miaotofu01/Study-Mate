@@ -1,6 +1,6 @@
 {
   "name": "@yunmiao/studymate",
-  "version": "2.0.4",
+  "version": "2.1.0",
   "description": "StudyMate learning skills and lesson engine for DeepSeek Harness, Google Antigravity, Codex and ChatGPT Work.",
   "icon": "docs/images/icon.png",
   "type": "module",
@@ -142,7 +142,7 @@
     "vite": "8.3.8"
   },
   "peerDependencies": {
-    "@deepseek-ai/schemastery": "~3.19.0"
+    "@deepseek-ai/schemastery": "~3.19.0 || ~3.20.0-alpha.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/schemastery": {
