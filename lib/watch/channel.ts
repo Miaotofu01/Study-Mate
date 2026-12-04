@@ -140,6 +140,76 @@ export interface ConnectionLike {
   requestRejection?: (request: unknown) => number | undefined;
 }
 
+/** 本机来源判据能看到的最小请求面（裸 node req 的子集；测试直接造这个形状）。 */
+export interface LocalSourceRequest {
+  headers: { host?: string | string[] | undefined; origin?: string | string[] | undefined };
+  socket?: { remoteAddress?: string | undefined } | undefined;
+}
+
+const LOOPBACK_V4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+
+/** 回环主机名：`localhost`（含子域）、`127.0.0.0/8`、`::1`（含 `::ffff:127.x` 映射形）。 */
+function isLoopbackHostName(name: string): boolean {
+  const lower = name.toLowerCase();
+  if (lower === 'localhost' || lower.endsWith('.localhost')) return true;
+  if (lower === '::1') return true;
+  const v4 = lower.startsWith('::ffff:') ? lower.slice('::ffff:'.length) : lower;
+  return LOOPBACK_V4.test(v4);
+}
+
+/** 拆 Host 权威：`[::1]:3000` / `127.0.0.1:3000` / `localhost`。拆不开（带 @、空段）返回 undefined。 */
+function splitAuthority(authority: string): { host: string; port: string | undefined } | undefined {
+  if (!authority || authority.includes('@') || authority.includes('/')) return undefined;
+  if (authority.startsWith('[')) {
+    const close = authority.indexOf(']');
+    if (close < 0) return undefined;
+    const host = authority.slice(1, close);
+    const rest = authority.slice(close + 1);
+    if (rest === '') return { host, port: undefined };
+    if (!rest.startsWith(':') || rest.length < 2) return undefined;
+    return { host, port: rest.slice(1) };
+  }
+  const parts = authority.split(':');
+  if (parts.length > 2 || parts.some((part) => part === '')) return undefined;
+  return { host: parts[0], port: parts[1] };
+}
+
+function firstHeader(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * 本机来源判据（CR-T2-004）：`connection` 拿不到时裸路由的唯一鉴权。
+ * 纯函数，判据只写这一份；返回 403 表示拒（不建流、不注册订阅者），
+ * undefined 表示放行。放行条件（缺一不可）：
+ *
+ *   1. Host 是回环权威（`localhost` / `127.0.0.0/8` / `::1`，可带端口）；
+ *   2. Origin 在场时必须与 Host 同一权威（跨站 Origin 拒；Origin 缺失**不**放宽）；
+ *   3. peer 地址在场时必须是回环地址（非回环 peer 拒；peer 未知时只靠 Host/Origin 判）。
+ */
+export function localSourceRejection(req: LocalSourceRequest): number | undefined {
+  const hostRaw = firstHeader(req.headers.host);
+  const host = hostRaw ? splitAuthority(hostRaw) : undefined;
+  if (!host || !isLoopbackHostName(host.host)) return 403;
+  const originRaw = firstHeader(req.headers.origin);
+  if (originRaw !== undefined) {
+    let origin: URL;
+    try {
+      origin = new URL(originRaw);
+    } catch {
+      return 403;
+    }
+    const originHost = origin.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase();
+    if (originHost !== host.host.toLowerCase()) return 403;
+    const originPort = origin.port || (origin.protocol === 'https:' ? '443' : '80');
+    const hostPort = host.port || '80';
+    if (originPort !== hostPort) return 403;
+  }
+  const peer = req.socket?.remoteAddress;
+  if (peer !== undefined && !isLoopbackHostName(peer)) return 403;
+  return undefined;
+}
+
 /** 注册路 A。返回 disposer；`register` 抛异常时**不**吞掉（调用方决定是否退到路 B）。 */
 export function registerStreamRoute(
   connection: ConnectionLike, channel: PushChannel, path = EVENTS_PATH, preferredPath?: () => string | undefined,
@@ -181,8 +251,15 @@ export function registerWebRoute(
         return;
       }
       // 这条路不在 /api 围栏里（§6.5 的原话）：认证自己判
-      const rejection = typeof connection?.requestRejection === 'function' ? connection.requestRejection(req) : undefined;
-      if (rejection !== undefined) { res.writeHead(rejection); res.end(); return; }
+      if (typeof connection?.requestRejection === 'function') {
+        // connection 在且带判据：拒码原样透出；本机来源判据不经过这个分支（#361 验收 1）
+        const rejection = connection.requestRejection(req);
+        if (rejection !== undefined) { res.writeHead(rejection); res.end(); return; }
+      } else {
+        // connection 拿不到：裸路由不再直接放行，只放行本机来源（CR-T2-004）
+        const rejection = localSourceRejection(req);
+        if (rejection !== undefined) { res.writeHead(rejection); res.end(); return; }
+      }
       res.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-store',
