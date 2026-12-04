@@ -107,7 +107,11 @@ test('负例 2：`../` 相对穿越被闸下', (t) => {
   expectPathViolation(() => access.read('workspace', path.join('..', 'outside', 'marker.txt')), home);
 });
 
-test('负例 3：反斜杠 `..\\` 相对穿越被闸下', (t) => {
+// 反斜杠在 POSIX 是普通文件名字符，`..\outside` 就是树内的一个文件名、不是穿越，
+// 断言会被拒反而是错的——这条变体只存在于 Windows（CI 的 Linux 任务上按原因跳过）。
+test('负例 3：反斜杠 `..\\` 相对穿越被闸下', {
+  skip: process.platform === 'win32' ? false : '反斜杠在 POSIX 不是路径分隔符，该变体只存在于 Windows',
+}, (t) => {
   const home = useHome(t);
   TEMPS.push(home.home);
   writeSubject(home.workspace, 'demo');
