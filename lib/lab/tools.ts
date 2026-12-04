@@ -22,7 +22,7 @@
    ───────────────────────────────────────────────────────────────────────── */
 
 import { parseCommand, looksLikePath } from './contract.ts';
-import { resolveArgumentPath, resolveCwd, resolveWritable } from './sandbox.ts';
+import { resolveArgumentPath, resolveCwd, resolveWritable, resolveProgramPath } from './sandbox.ts';
 import { runCommand, TIMEOUT_MS } from './runner.ts';
 import type { RunFacts } from './runner.ts';
 import { runLedger } from './ledger.ts';
@@ -595,6 +595,17 @@ export function planLabRun(access: LabAccess, args: LabRunArgs): LabPlan | LabRu
   if (!cwdVerdict.ok) {
     return refused(cwdVerdict.reason, '把 cwd 写成实验目录里的一个相对路径（`.` 就是实验目录本身）。',
       `允许的范围：${cwdVerdict.within ?? runDir}`);
+  }
+
+  // 程序名（argv[0]）与参数同口径：带路径形态的先过工作区边界；裸名（无 `/`）才走 PATH。
+  // CR-T5-001：原来边界循环 `slice(1)` 把程序名切掉，带 `..` 的穿越程序名能放行到执行层。
+  const program = parsed.argv[0];
+  if (looksLikePath(program)) {
+    const programVerdict = resolveProgramPath(workspace, cwdVerdict.resolved, program);
+    if (!programVerdict.ok) {
+      return refused(programVerdict.reason, '程序名写 PATH 上的裸命令（node / python3）；要跑脚本就把脚本'
+        + '放进实验目录，用实验目录里的相对路径调用。', `允许的范围：${programVerdict.within ?? workspace}`);
+    }
   }
 
   const writable: { 声明: string; 路径: string }[] = [];
