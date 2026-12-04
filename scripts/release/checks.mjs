@@ -281,6 +281,8 @@ const groups = {
       // 以及写入口 POST /api/studymate/annotations 的注册形状与状态码映射。
       'scripts/tests/test_host_annotations.mjs',
       'scripts/tests/test_host_annotations_route.mjs',
+      // 三处写盘原子发布：临时文件 → fsync → rename，中断/冲突/正常路径与临时件不可见性（CR-T1-001）
+      'scripts/tests/test_atomic_write.mjs',
       // 纯函数域 lib/core/**：内容格式的解析与锚点题库对账（格式只有一个真相）
       'scripts/tests/test_core_format.mjs',
       'scripts/tests/test_core_anchors.mjs',
