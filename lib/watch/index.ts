@@ -43,8 +43,8 @@ export {
   WATCH_DEBOUNCE_MS, WATCH_MAX_DEPTH, WATCH_MAX_DIRECTORIES,
 } from './tree.ts';
 export type { ObserveDirectory, TreeWatch } from './tree.ts';
-export { EVENTS_PATH, FALLBACK_EVENTS_PATH } from './channel.ts';
-export type { PushChannel, SseClient } from './channel.ts';
+export { EVENTS_PATH, FALLBACK_EVENTS_PATH, localSourceRejection } from './channel.ts';
+export type { LocalSourceRequest, PushChannel, SseClient } from './channel.ts';
 
 /**
  * 注册这两条线时用得着的宿主面。**全部可选**：headless / 更老的宿主 / 单测传进来的
@@ -321,7 +321,7 @@ function openChannel(ctx: WatchContext, options: ChannelOptions): () => void {
   if (options.route !== 'connection' && webServer && typeof webServer.register === 'function') {
     try {
       if (!connection) {
-        warn('推送通道走 webServer 路由：这条路由不在 /api 围栏里，宿主没给 connection，认证判不了（只在 loopback 上用）');
+        warn('推送通道走 webServer 路由：这条路由不在 /api 围栏里，宿主没给 connection，裸路由只放行本机来源（loopback）');
       }
       const dispose = registerWebRoute(
         webServer, channel, connection,

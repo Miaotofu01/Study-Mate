@@ -439,6 +439,8 @@ const groups = {
       'scripts/tests/test_watch_notice.mjs',
       'scripts/tests/test_watch_tree.mjs',
       'scripts/tests/test_watch_push.mjs',
+      // #361（CR-T2-004）：connection 缺失时裸 SSE 路由只放行本机来源（判据纯函数 + 处理器）。
+      'scripts/tests/test_watch_sse_auth.mjs',
       'scripts/tests/test_watch_client.mjs',
       // 导出域 lib/export/**（#82）：产物形状与取消语义、泄漏守卫（含反证：注入 Node 专用依赖
       // 必须让构建失败）、工具面与任务模型（DSH 侧不主动导出、取消回执说清保留什么）、
