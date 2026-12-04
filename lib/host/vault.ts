@@ -305,10 +305,16 @@ function requireSubjectDir(subject: string): string {
 /**
  * 给科目 slug、给科目目录、给它的 `lessons/` 目录，都给回 `lessons/` 目录
  * （课件与题库都在这一层）。定位不到返回 null——**不猜**，猜错就是把别的科目的题库读出来。
+ *
+ * `gate` 传 `resolveTarget`：目录这一支给的是「路径」而不是 slug，必须和其余读域过同一道闸
+ * （issue #351）。不接的话，`pool` 域带 `options.node` 时能拿树外任意已存在的目录当科目目录，
+ * 再从那里面按 `<NNNN>-<node>.quiz.json` 读题库——闸在 `resolveTarget`，这里绕过去就白修了。
  */
-function lessonDirOf(target: string): string | null {
-  if (isDirectory(target) && isDirectory(path.join(target, 'lessons'))) return path.join(target, 'lessons');
-  if (isDirectory(target)) return target;
+function lessonDirOf(target: string, gate: (dir: string) => string): string | null {
+  if (isDirectory(target)) {
+    const dir = gate(target);
+    return isDirectory(path.join(dir, 'lessons')) ? path.join(dir, 'lessons') : dir;
+  }
   const dir = requireSubjectDir(target);
   if (isDirectory(path.join(dir, 'lessons'))) return path.join(dir, 'lessons');
   return isDirectory(dir) ? dir : null;
@@ -582,7 +588,7 @@ export function createWorkspaceVault(): Vault {
         // 让每个调用方各拼一次，迟早有一处拼错。
         const wantsNode = optionString(options, 'node');
         if (wantsNode !== '') {
-          const dir = lessonDirOf(target);
+          const dir = lessonDirOf(target, resolveTarget);
           if (dir === null) throw new Error(`定位不到科目「${target}」的 lessons/ 目录：题库与课件都在那一层`);
           const file = path.join(dir, `${lessonNumberOf(dir, wantsNode)}-${wantsNode}.quiz.json`);
           const view = readFileView(file);

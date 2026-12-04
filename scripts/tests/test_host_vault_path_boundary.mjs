@@ -294,6 +294,46 @@ test('写侧：subjectDirOf 对树外绝对目录抛 PATH_VIOLATION，不返回�
   expectPathViolation(() => subjectDirOf(access, outside), home);
 });
 
+/* ── pool 的 node 支路：目录支经 lessonDirOf，复用同一道闸（issue #351 补充口）── */
+
+test('负例：pool 的 node 支路经 lessonDirOf 目录支——树外绝对目录被闸下，不带回树外题库', (t) => {
+  const home = useHome(t);
+  TEMPS.push(home.home);
+  writeSubject(home.workspace, 'demo');
+  const outside = makeOutside(home);
+  const outsideLessons = path.join(outside, 'lessons');
+  fs.mkdirSync(outsideLessons, { recursive: true });
+  const node = 'var';
+  fs.writeFileSync(path.join(outsideLessons, `0001-${node}.md`), '树外课件\n');
+  fs.writeFileSync(path.join(outsideLessons, `0001-${node}.quiz.json`),
+    JSON.stringify({ '什么是变量': [{ q: '树外题面，不该被读到' }] }));
+  const access = makeAccess(['pool']);
+
+  let leaked;
+  assert.throws(() => { leaked = access.read('pool', outside, { node }); }, (error) => {
+    assert.ok(error instanceof PathViolationError, `应当是 PathViolationError，实际：${String(error)}`);
+    assert.equal(error.code, 'PATH_VIOLATION');
+    assert.match(error.message, /^\[PATH_VIOLATION\]/);
+    assert.ok(!error.message.includes(home.workspace), '消息不许带工作区绝对路径');
+    assert.ok(!error.message.includes(outside), '消息不许带树外绝对路径');
+    return true;
+  });
+  assert.equal(leaked, undefined, '抛闸之后不许把树外题库的 value 带回来');
+});
+
+test('正例：pool 的 node 支路经 lessonDirOf 目录支——树内绝对目录照常返回题库，不被误拒', (t) => {
+  const home = useHome(t);
+  TEMPS.push(home.home);
+  const { dir } = writeSubject(home.workspace, 'demo');
+  const lessons = path.join(dir, 'lessons');
+  const access = makeAccess(['pool']);
+
+  const view = access.read('pool', lessons, { node: 'var' });
+  assert.equal(view.present, true);
+  assert.ok(view.value, '应当解析出题库内容');
+  assert.deepEqual(view.value, { '什么是变量': [{ q: '题面' }] });
+});
+
 /* ── 树内十一域正例（抽 curriculum / assets / reference / lessons 四个域）── */
 
 test('树内正例：curriculum / assets / reference / lessons 四个域各读一条不抛', (t) => {
