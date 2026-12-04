@@ -27,6 +27,10 @@ const reach = await loadCore('lib/reach/index.ts');
 
 const TOOL = 'studymate_verify_sources';
 
+/* 既有夹具全部打本机回环；出站闸（CR-T5-002）默认拒环回，这里显式把回环段加入
+   白名单，仅本套件夹具使用——不改变生产默认拒绝。 */
+process.env.STUDYMATE_REACH_ALLOW_HOSTS = '127.0.0.0/8,::1';
+
 /* ── 环境：代理变量与墙上预算都要能逐条用例地摆布 ───────────────────────── */
 
 const PROXY_KEYS = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy'];
