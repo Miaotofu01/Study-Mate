@@ -28,6 +28,9 @@ import { readLibrary } from '../library.ts';
 import { configFile, resolveWorkspace } from '../workspace.ts';
 import { parseYaml, YamlParseError } from '../yaml.ts';
 import { cmpCodePoints } from '../core/format.ts';
+// 全仓唯一一份路径包含判据：文本闸与真身闸都只接这对谓词，不另写副本（issue #351）。
+import { isWithin, isWithinReal, realPathOf } from '../paths.ts';
+import { PathViolationError } from './access.ts';
 // 共享记忆的文件名与旧格式兜底（读哪一份、旧格式怎么读）只有 `lib/memory-file.ts` 一处；
 // 消费点不再各写一份「找 MEMORY.yaml / 读原文」。
 import { readSharedMemory } from '../memory-file.ts';
@@ -347,10 +350,46 @@ function labRead(subjectDir: string, slug: string, options: unknown):
   return { slug, node, dir: labRoot, run, runDir, entries };
 }
 
+/* ── 入参层名字拒绝（issue #351）───────────────────────────────────────────
+   两类在归一化之前就该拒的名字：它们与目录包含判据正交——名字本身就是脏的，不必等解出真身。 */
+
+/** Windows 保留设备名主干（与 `lib/reference.ts` 的 `RESERVED_STEMS` 同一份口径）。 */
+const RESERVED_STEMS = new Set([
+  'con', 'prn', 'aux', 'nul', 'conin$', 'conout$',
+  ...Array.from({ length: 9 }, (_, index) => `com${index + 1}`),
+  ...Array.from({ length: 9 }, (_, index) => `lpt${index + 1}`),
+]);
+
+/**
+ * 对**原始 target** 判名字合法性，返回它的 basename（错误消息里只放这个，不放整条路径）。
+ *   · ADS 流名：`file.txt:stream`——冒号在 Win32 上是命名流分隔符，正常文件名不会有；
+ *   · 保留设备名：`CON` / `NUL` / `COM1`……主干（第一个 `.` 之前的部分）无论带不带扩展名
+ *     都落到设备上（`CON.txt` 也一样）。
+ */
+function rejectIllegalTargetName(target: string): string {
+  const base = path.basename(target);
+  if (base.includes(':')) {
+    throw new PathViolationError({
+      basename: base,
+      why: '名字里带冒号，是 Windows 的命名流（ADS）写法，学习文件不许走流名',
+    });
+  }
+  const stem = base.split('.')[0].toLowerCase();
+  if (RESERVED_STEMS.has(stem)) {
+    throw new PathViolationError({
+      basename: base,
+      why: '这是 Windows 保留的设备名，不能当学习文件或目录的名字用',
+    });
+  }
+  return base;
+}
+
 export function createWorkspaceVault(): Vault {
   let factsCache: WorkspaceFacts | null = null;
   let libraryCache: LibraryPayload | null = null;
   let libraryError: Error | null = null;
+  // 工作区真身根的缓存：`undefined` = 还没算过；`null` = realpath 解不出来（fail-closed）。
+  let realRootCache: string | null | undefined = undefined;
 
   const facts = (): WorkspaceFacts => {
     if (factsCache) return factsCache;
@@ -398,11 +437,45 @@ export function createWorkspaceVault(): Vault {
       .sort(cmpCodePoints);
   };
 
-  /** 相对路径按工作区根解析；绝对路径照用。校验器的参数是人给的，两种都要认。 */
+  /**
+   * 取址出口（issue #351）：十一读域与写侧科目定位全部经这里，边界判据只此一处。
+   *
+   * fail-closed 顺序：
+   *   1. 入参层：ADS 流名 / 保留设备名，归一化之前对原始 target 拒；
+   *   2. 没配工作区：直接抛——不退化成 `path.resolve(target)`（那会按进程 cwd 取址，闸就没了）；
+   *   3. 文本闸：归一化后的路径必须在工作区根之内；
+   *   4. 真身闸：解掉链接 / 联接后的真实路径必须仍在工作区真身根之内；真身根算不出来时判越界。
+   */
   const resolveTarget = (target: string): string => {
-    if (path.isAbsolute(target)) return path.normalize(target);
+    const base = rejectIllegalTargetName(target);
     const workspace = facts().path;
-    return workspace === '' ? path.resolve(target) : path.resolve(workspace, target);
+    if (workspace === '') {
+      throw new PathViolationError({
+        basename: base,
+        why: '还没有配置学习工作区，先跑一次 npx @yunmiao/studymate install',
+      });
+    }
+    const resolved = path.isAbsolute(target)
+      ? path.normalize(target)
+      : path.resolve(workspace, target);
+    if (!isWithin(workspace, resolved)) {
+      throw new PathViolationError({
+        basename: base,
+        why: '解出来的路径不在学习工作区目录之内',
+      });
+    }
+    if (realRootCache === undefined) {
+      // `facts()` 在实例生命周期内只算一次（factsCache），workspace 不会变，真身根随之算一次即可；
+      // 缓存挂在本闭包里、不进模块级全局状态——换一个 vault 实例就是一份新缓存。
+      realRootCache = realPathOf(workspace);
+    }
+    if (!isWithinReal(realRootCache, resolved)) {
+      throw new PathViolationError({
+        basename: base,
+        why: '真身（解掉链接 / 联接之后）跑出了学习工作区目录',
+      });
+    }
+    return resolved;
   };
 
   /** 域的读法总入口：`target` 的含义见文件头，`options` 的含义见 `access.ts` 的 `DomainLoader`。 */
