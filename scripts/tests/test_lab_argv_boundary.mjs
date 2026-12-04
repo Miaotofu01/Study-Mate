@@ -15,7 +15,7 @@
      正例（一条，防误拒）：树内正常脚本真跑一次，断言退出码与 stdout。
 
    夹具沿用 `test_lab_runner.mjs` 那一套：临时 HOME / 工作区现造现弃（ADR-0009），
-   不读真实学生工作区。解释器取 `process.execPath`（路径有空白退回 PATH 上的 `node`），
+   不读真实学生工作区。解释器走 PATH 裸名 `node`（边界闸不接受树外绝对路径程序名），
    脚本写在本次实验目录里。 */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -31,9 +31,9 @@ const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const tools = await import('../../lib/tools/index.ts');
 void ROOT;
 
-// 与 test_lab_runner.mjs 同一套口径：Windows 安装路径既有空格又有反斜杠，整条命令会先被
-// 文法层拒掉；路径有空白就退回 PATH 上的 `node`，没有空白则统一换成正斜杠绝对路径。
-const NODE = /\s/.test(process.execPath) ? 'node' : process.execPath.replaceAll('\\', '/');
+// 解释器只写 PATH 裸名 `node`：新边界闸（CR-T5-001）只放行树内脚本路径与裸命令，
+// 树外绝对路径程序名会被规划层拒掉；子进程 PATH 继承宿主环境，CI 与本机都能解析到。
+const NODE = 'node';
 
 function quote(target) {
   return /\s/.test(target) ? `"${target}"` : target;
