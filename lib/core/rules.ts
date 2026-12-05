@@ -241,8 +241,9 @@ function exclusiveFieldsOf(kind: QuestionKind): readonly string[] {
 /**
  * 显式写了 `kind` 的题里，有没有**别的题型的专属字段**。
  *
- * 为什么不能沿用 `inferQuestionKind`：那份推断把 `criteria` 当成开放题的信号（旧题库的口径），
- * 而 `criteria` 从 #175 起是共享字段——拿它判混用会把「预测验证 + 判分要点」这种正常题判死。
+ * 为什么不直接沿用 `inferQuestionKind`：那份推断只说「归哪种题型 / 归不出来」，不说
+ * 是哪个字段、归属哪种题型——报错要说清混了哪一组，这里仍要自己逐字段走一遍。
+ * `criteria` 从 #175 起是共享字段，不进任何一种题型的专属字段表。
  * 返回 `null` 表示没有混用；有则连字段归属的题型一起给出，报错才能说清混了哪一组。
  */
 function foreignFieldOf(
@@ -309,22 +310,28 @@ function stemProblem(item: Record<string, unknown>, kindLabel = ''): QuestionKin
 /**
  * 从一道题的字段**推断**题型（旧题库没有 `kind`）。
  *
- * 只认旧词表的两种：写 `opts`/`ans` 的是客观题，写 `answer`/`criteria` 的是开放题。
- * 推断不出来返回 `null`——**不猜**：猜错的代价是拿一种题型的判分入口去判另一种题。
+ * 只看**题型专属字段**在不在（`Object.hasOwn`，不看值的类型与形状）：
+ * `QUESTION_KIND_SHAPES` 里每种题型的必填字段去掉共享字段（`SHARED_QUESTION_FIELDS`，
+ * 目前是 `q` 与 `criteria`）就是它那一份。恰好一种题型的专属字段出现就认那一种；
+ * 零种推不出来、两种以上是形状冲突——都返回 `null`，**不猜**：猜错的代价是拿一种题型
+ * 的判分入口去判另一种题。
  * 调用方对「显式写了 kind」与「靠推断」用不同的严格度：显式写了就要逐字段满足，
  * 推断出来的只做形状冲突检查（旧题库不该因为新规矩而读不进去）。
  *
- * **`criteria` 在这里仍是开放题的信号**（旧题库当年只把它用在开放题上），但它是共享字段：
- * 显式写了 `kind` 的那条路**不许**拿这份推断当混用判据，只看 `QUESTION_KIND_SHAPES` 里的
- * 专属字段（见 `foreignFieldOf`）。
+ * `criteria` 是共享字段（#175），单独出现不认作任何题型——旧题库当年只把它用在
+ * 开放题上，但现在四种题型都能带判分要点，拿它当开放题信号会把「预测验证 + 判分要点」
+ * 误判成开放题（CR-T4-003）。
+ *
+ * 阅读端的 `questionKind`（`lib/client.js`）是同一份判据的另一份实现：两端行为由
+ * `scripts/tests/test_client_question_kind.mjs` 的表驱动用例钉住，改一边必须两边一起改。
  */
 export function inferQuestionKind(item: Record<string, unknown>): QuestionKind | null {
-  const choice = Object.hasOwn(item, 'opts') || Object.hasOwn(item, 'ans');
-  const open = Object.hasOwn(item, 'answer') || Object.hasOwn(item, 'criteria');
-  if (choice && open) return null; // 两组字段同时出现：形状冲突，调用方报出来
-  if (choice) return '客观题';
-  if (open) return '开放题';
-  return null;
+  const hits: QuestionKind[] = [];
+  for (const kind of QUESTION_KINDS) {
+    if (exclusiveFieldsOf(kind).some((field) => Object.hasOwn(item, field))) hits.push(kind);
+  }
+  if (hits.length !== 1) return null; // 零种：推不出来；两种以上：形状冲突，都不猜
+  return hits[0];
 }
 
 /** 一道题的问题：`code` 给调用方分类，`message` 可直接打给人看。 */
@@ -341,8 +348,8 @@ export interface QuestionKindProblem {
  * `knownKinds` 缺省用 `QUESTION_KINDS`。返回 `null` 表示这道题没问题。
  *
  * **严格度的分界**：显式写了 `kind` 的题必须逐字段满足那种题型的要求（作者声称了是哪种题，
- * 就该按那种题的判分入口给全字段）；没写 `kind` 的题只查「两组旧字段同时出现」这一条——
- * 旧题库（`opts`/`ans`/`why` 或 `answer`/`criteria`）因此照旧读得进，不会因为**题型专属字段**
+ * 就该按那种题的判分入口给全字段）；没写 `kind` 的题只查「多组题型专属字段同时出现」这一条——
+ * 旧题库（`opts`/`ans`/`why`、`answer`、`预测`/`比对`、`交付物`/`证据`）因此照旧读得进，不会因为**题型专属字段**
  * 的新规矩变红（题面 `q` 是共同前提，两条路都逃不掉，见下）。
  *
  * **混用只看题型专属字段**（#175）：`q` 与 `criteria` 是共享字段（`SHARED_QUESTION_FIELDS`），
@@ -368,7 +375,7 @@ export function questionKindProblem(
         code: 'unknown-kind',
         kind: String(raw),
         message: `题型「${String(raw)}」不在词表里（认得的：${knownKinds.join('、')}）——`
-          + '写这四种之一，或者按旧词表删掉 kind 字段（opts/ans 认作客观题，answer/criteria 认作开放题）',
+          + '写这四种之一，或者按旧词表删掉 kind 字段（opts/ans 认作客观题，answer 认作开放题；criteria 是共享字段，不参与推断）',
       };
     }
     const foreign = foreignFieldOf(item, raw as QuestionKind);
@@ -397,17 +404,20 @@ export function questionKindProblem(
     return null;
   }
 
-  // 没写 kind：按旧词表推断。推断得出来就没有形状冲突；推不出来再看是不是两组旧字段同时出现。
+  // 没写 kind：按专属字段推断。推断得出来就没有形状冲突；推不出来再看是不是多组题型专属字段同时出现。
   const inferred = inferQuestionKind(item);
   if (inferred === null) {
-    const choice = Object.hasOwn(item, 'opts') || Object.hasOwn(item, 'ans');
-    const open = Object.hasOwn(item, 'answer') || Object.hasOwn(item, 'criteria');
-    if (choice && open) {
+    const hits = QUESTION_KINDS.filter((kind) =>
+      exclusiveFieldsOf(kind).some((field) => Object.hasOwn(item, field)));
+    if (hits.length > 1) {
+      const who = hits.map((kind) => {
+        const fields = exclusiveFieldsOf(kind).filter((field) => Object.hasOwn(item, field));
+        return `「${kind}」的 ${fields.join('、')}`;
+      }).join(' 与 ');
       return {
         code: 'ambiguous',
         kind: '',
-        message: '两组字段同时出现：客观题的 opts/ans 与开放题的 answer/criteria 只能二选一'
-          + '（或显式写一个 kind）',
+        message: `题型专属字段同时出现：${who}——只能归一种题型（或显式写一个 kind）`,
       };
     }
   }

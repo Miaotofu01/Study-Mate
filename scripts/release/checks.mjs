@@ -367,6 +367,10 @@ const groups = {
       // #175：判分要点（criteria）是共享字段——预测验证 / 交付物的展开面板也要显示它，
       // 开放题照旧两块。同一套夹具（client_harness.mjs）把 SubjectiveBody 逐题型调起来。
       'scripts/tests/test_client_quiz_fields.mjs',
+      // CR-T4-003（#362）：题型推断收敛到 core 一份判据——同一张表喂 core 的
+      // inferQuestionKind 与阅读端的 questionKind，断言结果完全一致（含 null）；
+      // 专属字段表本身也与 core 算出来的那份对账；kind 为 null 时的呈现也钉在这里。
+      'scripts/tests/test_client_question_kind.mjs',
       // #69：架构边界与依赖无环断言（扫真实 import 图，域规则表默认拒绝）
       'scripts/tests/test_architecture_boundaries.mjs',
       // 工具域 lib/tools/**（#68）：域声明与越权即抛、工作区摘要、四个校验器、两个改写工具。

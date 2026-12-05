@@ -168,12 +168,25 @@ test('每种题型的字段表：kind 与键一致，必备字段非空', () => 
   assert.deepEqual(QUESTION_KIND_SHAPES['交付物'].required, ['交付物', '证据']);
 });
 
-test('推断题型：旧词表两种按字段认出来，两组同时出现返回 null（不猜）', () => {
+test('推断题型：按题型专属字段认出来（CR-T4-003），criteria 是共享字段不参与推断', () => {
   assert.equal(inferQuestionKind({ opts: ['a', 'b'], ans: 0, why: 'w' }), '客观题');
   assert.equal(inferQuestionKind({ ans: 0 }), '客观题');
+  // 只看字段在不在，不看值的类型与形状
+  assert.equal(inferQuestionKind({ ans: '0' }), '客观题');
+  assert.equal(inferQuestionKind({ opts: '不是数组' }), '客观题');
   assert.equal(inferQuestionKind({ answer: 'a', criteria: 'c' }), '开放题');
-  assert.equal(inferQuestionKind({ criteria: 'c' }), '开放题');
+  assert.equal(inferQuestionKind({ answer: 'a' }), '开放题');
+  // criteria 是共享字段（#175）：单独出现不认作任何题型
+  assert.equal(inferQuestionKind({ criteria: 'c' }), null, 'criteria 单独出现不推断');
+  // 预测验证 / 交付物也按专属字段推断
+  assert.equal(inferQuestionKind({ 预测: 'p', 比对: 'b' }), '预测验证');
+  assert.equal(inferQuestionKind({ 预测: 'p', criteria: 'c' }), '预测验证', '预测验证 + 共享 criteria 不再误判成开放题');
+  assert.equal(inferQuestionKind({ 交付物: 'd', 证据: 'e' }), '交付物');
+  assert.equal(inferQuestionKind({ 交付物: 'd' }), '交付物');
+  // 专属字段分属两种题型：不猜
   assert.equal(inferQuestionKind({ opts: ['a'], answer: 'a' }), null, '两组同时出现：不猜');
+  assert.equal(inferQuestionKind({ opts: ['a'], 预测: 'p' }), null, '客观题 + 预测验证：不猜');
+  assert.equal(inferQuestionKind({ answer: 'a', 交付物: 'd' }), null, '开放题 + 交付物：不猜');
   assert.equal(inferQuestionKind({ q: '只有题面' }), null, '推不出来就 null');
 });
 
@@ -198,15 +211,20 @@ test('显式 kind：未知题型 / 字段不全 / 字段与 kind 不一致，各
   assert.equal(questionKindProblem({ kind: '交付物', q: 'q', 交付物: 'd', 证据: 'e' }), null);
 });
 
-test('旧题库（不写 kind）照旧读得进：只查两组旧字段同时出现', () => {
+test('旧题库（不写 kind）照旧读得进：只查多组题型专属字段同时出现，criteria 是共享字段', () => {
   // 缺 why / opts 只有一项 / answer 是空串——旧题库不该因为新规矩变红
   assert.equal(questionKindProblem({ q: 'q', opts: ['a'], ans: 9 }), null);
   assert.equal(questionKindProblem({ q: 'q', answer: '', criteria: '' }), null);
   assert.equal(questionKindProblem({ q: '只有题面' }), null);
-  // 唯一会红的：两组旧字段同时出现
+  // criteria 是共享字段，不参与推断——「客观题 + criteria」不是冲突
+  assert.equal(questionKindProblem({ q: 'q', opts: ['a'], criteria: 'c' }), null);
+  // 唯一会红的：多组题型专属字段同时出现
   const both = questionKindProblem({ q: 'q', opts: ['a', 'b'], ans: 0, why: 'w', answer: 'a', criteria: 'c' });
   assert.equal(both.code, 'ambiguous');
-  assert.match(both.message, /只能二选一/);
+  assert.match(both.message, /只能归一种题型/);
+  const both3 = questionKindProblem({ q: 'q', 预测: 'p', 交付物: 'd' });
+  assert.equal(both3.code, 'ambiguous', '预测验证 + 交付物也是形状冲突');
+  assert.match(both3.message, /预测验证/, '报错要说清混了哪几种题型');
 });
 
 test('criteria 是共享字段：显式四种题型都能带，混用只按题型专属字段判（#175）', () => {
