@@ -435,7 +435,10 @@ export function registerAskSessionRoute(ctx: AskSessionRouteContext): void {
               : 500;
           return Response.json(view, { status });
         } catch (error) {
-          return routeError(500, 'session-create-failed', messageOf(error), { available: true });
+          // 未预期异常：原始诊断只进服务端日志（本机排障），回执给学生一句固定文案；
+          // 码与 `available: true` 保持本路由原有形状，不与内部 `errorView` 那层混。
+          console.warn('StudyMate：建答疑会话路由发生未预期错误。', error);
+          return routeError(500, 'session-create-failed', '答疑会话没能建起来，请稍后重试。', { available: true });
         }
       },
     }), 'studymate: 建答疑会话路由');
