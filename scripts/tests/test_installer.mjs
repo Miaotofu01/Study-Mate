@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { supportsDsh, findDsh, isDesktopLauncher, desktopResourceDirs, defaultProfile } from '../../bin/studymate.mjs';
+import { supportsDsh, findDsh, isDesktopLauncher, desktopResourceDirs, defaultProfile, installPayload } from '../../bin/studymate.mjs';
 import { adaptSkill } from '../../bin/skill-compat.mjs';
 import { parseYaml } from '../../lib/yaml.ts';
 import { missingTemplateFiles } from './fixtures/templates.mjs';
@@ -477,4 +477,53 @@ test('native switch refuses unsupported hosts, missing bundles and invalid modes
   f.version('0.1.7-alpha.1');
   assert.notEqual(f.install('--mode', 'unexpected').status, 0);
   checkUnchanged();
+});
+
+/* ── #348：先 npx 装过 standalone、后来改用插件装的机器 ────────────────── */
+
+/** 一台「2.0.3 留下 standalone 记录 + 旧预设目录，2.1.0 插件已装」的机器。 */
+function staleStandaloneWithPlugin(f, bundles) {
+  const profileDir = path.join(f.env.DSH_HOME, 'profiles', 'desktop');
+  fs.mkdirSync(profileDir, { recursive: true });
+  fs.writeFileSync(path.join(profileDir, 'package.json'), JSON.stringify({
+    dsh: { profile: { bundles } },
+  }));
+  const workspace = path.join(f.dir, 'workspace');
+  fs.writeFileSync(f.config, JSON.stringify({ installModes: { desktop: 'standalone' }, workspace }));
+  fs.mkdirSync(path.join(f.env.DSH_HOME, '.agent-presets', 'learning'), { recursive: true });
+  return { profileDir, workspace };
+}
+
+test('插件已接管的 profile：陈旧的 standalone 记录不再挡住原生加载（#348）', t => {
+  const f = fixture(t);
+  const { workspace } = staleStandaloneWithPlugin(f, ['@deepseek-ai/dsh-base', '@yunmiao/studymate']);
+  const out = installPayload({ native: true, profile: 'desktop', dshHome: f.env.DSH_HOME });
+  assert.equal(out.registration.config.id, 'learning');
+  assert.equal(out.registration.qaConfig.id, 'qa');
+  // 首次升级顺手把归属写成 native（installPayload 本来就会写，只是以前走不到）。
+  assert.equal(f.yaml(f.config).installModes.desktop, 'native');
+  assert.ok(fs.existsSync(path.join(workspace, '.learning', 'subjects')), '学习工作区要建出来');
+});
+
+test('没有 bundle 的机器：原生加载照旧被安装器守卫挡住（#348）', t => {
+  const f = fixture(t);
+  staleStandaloneWithPlugin(f, ['@deepseek-ai/dsh-base']);
+  assert.throws(() => installPayload({ native: true, profile: 'desktop', dshHome: f.env.DSH_HOME }),
+    /学习模式仍由安装器管理/);
+  assert.equal(f.yaml(f.config).installModes.desktop, 'standalone', '没接管就不该改写归属');
+  // 清单根本不存在时也按「没选中」算：desktop 档位以外的 profile 没有这个要求。
+  const webConfig = path.join(f.env.DSH_HOME, 'studymate-config.yaml');
+  fs.writeFileSync(webConfig, JSON.stringify({ installModes: { web: 'standalone' } }));
+  assert.throws(() => installPayload({ native: true, profile: 'web', dshHome: f.env.DSH_HOME }),
+    /学习模式仍由安装器管理/);
+});
+
+test('预设注册失败时工作区目录照样建出来（#348）', t => {
+  const f = fixture(t);
+  const { profileDir, workspace } = staleStandaloneWithPlugin(f, ['@yunmiao/studymate']);
+  fs.writeFileSync(path.join(profileDir, 'cordis.patch.yml'), 'not: [valid');
+  assert.throws(() => installPayload({ native: true, profile: 'desktop', dshHome: f.env.DSH_HOME }),
+    /cordis\.patch\.yml/);
+  assert.ok(fs.existsSync(path.join(workspace, '.learning', 'subjects')),
+    '注册失败也不该再报成「工作区不存在」');
 });
