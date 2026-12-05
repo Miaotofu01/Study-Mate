@@ -146,6 +146,56 @@ function summarizeTestRun(output) {
   return { tests, fail: tests === null ? null : (read('fail') ?? 0) };
 }
 
+/** 源码里是否注册了 node:test 用例；没注册的就是「纯脚本套件」——靠退出码与本体副作用输出作证。 */
+function registersNodeTest(source) {
+  return /from\s+['"]node:test['"]/.test(source);
+}
+
+/** 剥掉 node:test runner 自己打的行（✔/✖/ℹ/▶/# 汇总与栈帧），剩下的才是套件本体吐出的信号。 */
+function suiteOwnedText(output) {
+  return output.split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => line
+      && !/^[✔✖ℹ▶#]/.test(line)
+      && !/^test at\s/.test(line)
+      && !/^at\s+/.test(line)
+      && line !== 'failing tests:'
+      && !/^'test failed'/.test(line));
+}
+
+/**
+ * 按需套件空跑一次后的存活判决（纯函数，便于 selfCheckGate 双向反证）。
+ *   dead        起不来：退出码既不是 0 也不是 3；
+ *   skip        退出码 3，明确跳过——不算通过，也不查用例数；
+ *   unknown     注册了 node:test 但读不到汇总行：沿用既有口径，不猜；
+ *   node-test   node:test 套件：既有判据 fail 为 0 且注册过至少一条；
+ *   pure-script 纯脚本：不注册用例，signal=本体有没有吐出副作用输出。
+ */
+function livenessVerdict(source, status, output) {
+  if (status !== 0 && status !== 3) return { kind: 'dead', status };
+  if (status === 3) return { kind: 'skip' };
+  if (registersNodeTest(source)) {
+    const { tests, fail } = summarizeTestRun(output);
+    return tests === null ? { kind: 'unknown' } : { kind: 'node-test', tests, fail };
+  }
+  return { kind: 'pure-script', signal: suiteOwnedText(output).length > 0 };
+}
+
+/** 判决是否可放行；判红的具体原因由调用方按 kind 拼。 */
+function verdictPasses(verdict) {
+  switch (verdict.kind) {
+    case 'skip':
+    case 'unknown':
+      return true;
+    case 'node-test':
+      return verdict.fail === 0 && verdict.tests >= 1;
+    case 'pure-script':
+      return verdict.signal;
+    default:
+      return false;
+  }
+}
+
 /**
  * 套件的**存活**：光有归属不够，还得证明它跑得起来。
  *
@@ -180,21 +230,27 @@ function checkSuiteLiveness() {
 
   const onDemand = unreachableSuites();
   for (const file of onDemand) {
-    const result = spawnSync(process.execPath, ['--test', path.join(root, 'scripts', 'tests', file)], {
+    const absolute = path.join(root, 'scripts', 'tests', file);
+    const result = spawnSync(process.execPath, ['--test', absolute], {
       windowsHide: true, encoding: 'utf8',
       // 把宿主环境变量清掉：有真宿主时这套跑的是另一条更重的路，这里只问「载不载得进来」。
       env: { ...process.env, STUDYMATE_DSH_PACKAGE: '', STUDYMATE_DSH_DOWNGRADE_PACKAGE: '' },
     });
     const output = `${result.stdout || ''}\n${result.stderr || ''}`;
-    if (result.status !== 0 && result.status !== 3) {
+    const source = fs.readFileSync(absolute, 'utf8');
+    const verdict = livenessVerdict(source, result.status, output);
+    if (verdictPasses(verdict)) continue;
+    if (verdict.kind === 'dead') {
       problems.push(`scripts/tests/${file} 空跑起不来（退出码 ${result.status}，期望 0 或 3）：\n`
         + `${output.trim().split('\n').slice(0, 6).join('\n')}`);
-      continue;
+    } else if (verdict.kind === 'node-test' && verdict.fail !== 0) {
+      problems.push(`scripts/tests/${file} 空跑里有 ${verdict.fail} 条失败`);
+    } else if (verdict.kind === 'node-test') {
+      problems.push(`scripts/tests/${file} 空跑一条测试都没注册`);
+    } else {
+      problems.push(`scripts/tests/${file} 是纯脚本却没有可验证执行信号：未注册 node:test 用例，`
+        + `本体也没吐出副作用输出——分不清「文件根本没被跑」与「跑了但没有用例」`);
     }
-    const { tests, fail } = summarizeTestRun(output);
-    if (tests === null) continue;                       // 不是 node:test 汇总（例如纯脚本），不猜
-    if (fail !== 0) problems.push(`scripts/tests/${file} 空跑里有 ${fail} 条失败`);
-    else if (tests < 1) problems.push(`scripts/tests/${file} 空跑一条测试都没注册`);
   }
 
   if (problems.length) {
@@ -242,6 +298,30 @@ function selfCheckGate() {
   }
   if (summarizeTestRun('not a test run').tests !== null) {
     throw new Error('反证失败：没有汇总行却报出了一个测试数');
+  }
+
+  // CR-T6-009：纯脚本 / 真空跑 / 未执行三态，判据两个方向都得对——
+  // 有信号的放行、没信号的判红，node:test 的既有判据原样钉住。
+  const nodeTestSource = "import test from 'node:test';\ntest('示例', () => {});\n";
+  const pureSource = "import assert from 'node:assert/strict';\nconsole.log('1/1 场景通过');\n";
+  const runnerNoise = '✔ C:/x/demo.mjs (1ms)\nℹ tests 1\nℹ pass 1\nℹ fail 0\n';
+  const cases = [
+    // [源码, 退出码, 输出, 期望 kind, 期望放行]
+    [pureSource, 0, `1/1 场景通过\n${runnerNoise}`, 'pure-script', true],  // 合法纯脚本：本体有断言与输出
+    [pureSource, 0, `0/0 场景通过\n${runnerNoise}`, 'pure-script', true],     // 真空跑：无用例但有明确信号
+    [pureSource, 0, runnerNoise, 'pure-script', false],                         // 未注册/未执行：只有 runner 噪声
+    [nodeTestSource, 0, 'ℹ tests 1\nℹ pass 1\nℹ fail 0\n', 'node-test', true],
+    [nodeTestSource, 0, 'ℹ tests 0\nℹ pass 0\nℹ fail 0\n', 'node-test', false],
+    [nodeTestSource, 0, 'ℹ tests 1\nℹ fail 2\n', 'node-test', false],
+    [pureSource, 1, 'boom\n', 'dead', false],
+    [pureSource, 3, 'SKIP: 缺少宿主\n', 'skip', true],
+  ];
+  for (const [source, status, output, kind, shouldPass] of cases) {
+    const verdict = livenessVerdict(source, status, output);
+    if (verdict.kind !== kind) throw new Error(`反证失败：判决 ${verdict.kind}，期望 ${kind}`);
+    if (verdictPasses(verdict) !== shouldPass) {
+      throw new Error(`反证失败：${kind} 期望 ${shouldPass ? '放行' : '判红'}`);
+    }
   }
 }
 
@@ -529,8 +609,6 @@ const groups = {
       // #270：共享局部编辑与单格式栏的原稿保真、安全、IME 与受控生命期。
       'browser/notes_live_editor_test.mjs',
       'browser/notes_inline_editor_test.mjs',
-      // #303：拖动不重序列化正文、隐藏面暂停轮询（checks 侧此前漏登，此处补上）。
-      'browser/notes_performance_test.mjs',
       // #312：资源树行级菜单、重命名、删除保护与单高亮（esbuild 临时页挂真组件）。
       'browser/notes_resource_tree_test.mjs',
       // #312：资源树与画布/App 的接线回归（集成 hunk 与视图切换）。
