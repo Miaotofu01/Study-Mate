@@ -23,8 +23,8 @@
 
    夹具（临时 HOME/工作区、假 ctx）在 `scripts/tests/fixtures/tools.mjs`；数据现造、跑完即弃
    （ADR-0009：仓库里不存样例数据）。跑命令这类测试**不依赖网络、不依赖仓库外的路径**，
-   只用 Node 解释器（`process.execPath`；路径有空白时退回 PATH 上的 `node`，
-   没有则统一用正斜杠）与工作区里的临时脚本。 */
+   解释器走 PATH 裸名 `node`（边界闸不接受树外绝对路径程序名；`buildEnv` 继承宿主 PATH，
+   CI 与本机都能解析到），脚本写在工作区临时目录里。 */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -44,12 +44,10 @@ const tools = await import('../../lib/tools/index.ts');
 const rules = await import('../../lib/core/rules.ts');
 void ROOT;
 
-// 命令文法按空白切词，引号与反斜杠都在拒绝字符里（lib/lab/contract.ts）。所以
-// `process.execPath` 不能原样进「证据」：Windows 安装路径既有空格又有反斜杠，整条命令
-// 会先被文法层拒掉。路径里有空白就退回 PATH 上的 `node`（不保证与 execPath 是同一
-// 安装，但 npm test 的 PATH 上通常有）；没有空白则统一换成正斜杠绝对路径，
-// Linux/macOS 原样不动。
-const NODE = /\s/.test(process.execPath) ? 'node' : process.execPath.replaceAll('\\', '/');
+// 命令文法按空白切词，引号与反斜杠都在拒绝字符里（lib/lab/contract.ts）。解释器只写 PATH
+// 上的裸名 `node`：新边界闸（CR-T5-001）只放行树内脚本路径与裸命令，树外绝对路径程序名
+// 会被规划层拒掉；`buildEnv` 把宿主 PATH 原样带给子进程，CI 与本机都能解析到 `node`。
+const NODE = 'node';
 
 /* ── 夹具：一个科目 + 一次实验 + 一道交付物题 ──────────────────────────── */
 
