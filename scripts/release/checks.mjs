@@ -399,6 +399,8 @@ const groups = {
       // 离线不开 socket、墙上预算到点交回去再调一次能接着做完、路由表只探一次（直连失败换代理）。
       // 纯函数那一半（清单摘链接、按 URL 去重、1 起行号）也在里面。
       'scripts/tests/test_reach_verify.mjs',
+      // 出站地址段策略（CR-T5-002）：默认拒环回/私网/链路本地/元数据，字面 IP 与解析后 IP 双路径判据。
+      'scripts/tests/test_reach_egress_policy.mjs',
       // 阅读端（lib/client.js 是零构建的浏览器插件，没有 export）：跨科目搜索的索引覆盖与
       // 四个附件折叠块的空态。套件在 Node 里伪造 window.__ModuleLoader__ + react 桩把头文件
       // 跑掉，再断言工厂闭包里的纯逻辑与渲染函数（夹具见 scripts/tests/fixtures/client_harness.mjs）。
