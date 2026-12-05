@@ -5,7 +5,7 @@ description: 题目唯一规范：四层（读懂→改对→查错→造出）�
 
 # 题目规范
 
-**字段与词表的唯一出处是代码**：题型的词表、字段与「服务哪一层」见 `lib/core/rules.ts` 的 `QUESTION_KIND_SHAPES`（数据契约 `schemas/question.schema.json`），题面排版与字段写法见 `<root>/docs/规范/课件内容格式.md`——本规范**不抄第二份字段表**，只管**出什么题、怎么要求、什么算过**。
+**字段与词表的唯一出处是代码**：题型的词表、「服务哪一层」与判分轨见 `lib/core/rules.ts` 的 `QUESTION_RULES`；各题型显式 `kind` 的必备字段形状见同文件的 `QUESTION_KIND_SHAPES`（数据契约 `schemas/question.schema.json`），题面排版与字段写法见 `<root>/docs/规范/课件内容格式.md`——本规范**不抄第二份字段表**，只管**出什么题、怎么要求、什么算过**。
 
 ## 一、四层
 
