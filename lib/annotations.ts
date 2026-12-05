@@ -43,6 +43,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { IdempotencyLedger, checkOperationId, fingerprintOf, OPERATION_ID_MAX } from './core/fence.ts';
+import { atomicPublishSync } from './atomic-write.ts';
 import { errorBody } from './route-envelope.ts';
 import type { RouteErrorEnvelope } from './route-envelope.ts';
 
@@ -516,7 +517,8 @@ export function writeAnnotations({ workspace, subject, node, annotations, expect
   }
   const file = path.join(dir, annotationsFileName(number, node));
   try {
-    fs.writeFileSync(file, body, 'utf8');
+    // 原子发布：同目录临时文件 → fsync → rename 覆盖；中断/失败时旧文件原样保留、临时件被清理。
+    atomicPublishSync(file, body);
   } catch (error) {
     return refusal(500, 'write-failed', `写不了 ${path.basename(file)}：${error instanceof Error ? error.message : String(error)}`);
   }
