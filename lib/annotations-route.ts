@@ -125,7 +125,9 @@ export async function handleAnnotations(request: Request): Promise<Response> {
     });
     return Response.json(result, { status: result.ok ? 200 : result.status });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return routeError(500, 'internal', message);
+    // 未预期异常：原始诊断只进服务端日志（本机排障），回执给学生一句固定文案，不把
+    // 带绝对路径 / OS 错误的 error.message 漏到浏览器侧。
+    console.warn('StudyMate：标注写入路由发生未预期错误。', error);
+    return routeError(500, 'internal', '标注请求未能完成，请保留本地标注并稍后重试。');
   }
 }

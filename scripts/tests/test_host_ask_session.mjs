@@ -629,6 +629,39 @@ test('#105 路由：坏请求体 400、没工作区 500、没模型 503——每
   assert.equal(noDefault.calls.create.length, 0, '没有默认模型却把会话建出来了');
 });
 
+test('#367 路由：未预期异常 500 回固定文案、保留 available:true，原始 message 只进日志', async () => {
+  const host = fakeHost();
+  const { ctx, routes } = fakeCtx({ host });
+  registerAskSessionRoute(ctx);
+
+  // Proxy 在取任意属性时抛带本机绝对路径的 Error：`openAskSession` 首行拼标题取
+  // `input.subject` 时抛，正好落在路由 catch。
+  const secretBody = new Proxy({}, {
+    get(target, prop) {
+      // `then` 放行：await 做 thenable 探测会读它；全量抛错会被 `.catch(() => null)` 归成坏请求。
+      if (prop === 'then') return undefined;
+      throw new Error('EACCES: C:\\secret\\workspace\\x.json');
+    },
+  });
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => { warnings.push(args); };
+  try {
+    const response = await routes[0].fetch({ method: 'POST', json: async () => secretBody });
+    assert.equal(response.status, 500);
+    const body = await response.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.error.code, 'session-create-failed');
+    assert.equal(body.available, true, '本路由的 available 形状保持原样');
+    assert.equal(body.error.message, '答疑会话没能建起来，请稍后重试。');
+    assert.equal(body.error.message.includes('C:\\secret'), false, '回执不许带本机路径 / OS 错误原文');
+    assert.ok(warnings.some((args) => args.some((arg) => String(arg).includes('C:\\secret'))),
+      '原始错误要原样进服务端日志，供本机排障');
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
 test('#105/#107 注册入口：问答域的出口只挂建会话这一条路由（bin/dsh-plugin.ts 那一行调的就是它）', () => {
   const host = fakeHost();
   const { ctx, routes } = fakeCtx({ host });
