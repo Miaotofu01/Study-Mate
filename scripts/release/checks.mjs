@@ -299,6 +299,8 @@ const groups = {
       'scripts/tests/test_validators_progress_subject.mjs',
       'scripts/tests/test_validators_handoff.mjs',
       'scripts/tests/test_rules_pure.mjs',
+      // #362：阅读端题型推断镜像与 core 旧题库口径逐条对账（字段存在性 + 冲突 null + 未知呈现降级）。
+      'scripts/tests/test_client_question_kind.mjs',
       // 纯函数域的判据：写入栅栏（幂等台账 + 版本比较）、题库题型与字段、误解字段定型。
       // #107 退役了「问答面板的请求体」那一半（`test_core_ask_context.mjs` 随 `lib/core/ask.ts` 一起走）。
       'scripts/tests/test_core_fence_questions.mjs',
