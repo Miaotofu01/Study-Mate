@@ -28,6 +28,7 @@ const tasks = await import(pathToFileURL(path.join(ROOT, 'lib/tasks/index.ts')).
 const tools = await import(pathToFileURL(path.join(ROOT, 'lib/tools/index.ts')).href);
 const PRODUCER = path.join(ROOT, 'scripts/tests/fixtures/tasks_producer.mjs');
 const TASKS_MODULE = path.join(ROOT, 'lib/tasks/index.ts');
+const storeMod = await import(pathToFileURL(path.join(ROOT, 'lib/tasks/store.ts')).href);
 
 /** 「等待有上限」那条用例的预算：受控时钟下，它既是 tick 的步长，也是 waitedMs 的期望值。 */
 const WAIT_BUDGET_MS = 40;
@@ -676,4 +677,47 @@ test('阅读端路由：GET /api/studymate/tasks，返回的板子上没有 owne
   assert.match(after.tasks[0].receipt.summary, /七个科目都导完了/);
   assert.equal(fs.existsSync(path.join(home.dshHome, 'studymate', 'tasks', 'export-1.json')), true,
     'durable 的落在这条路径上');
+});
+
+/* ── 落盘栅栏：任务 id 字符集与目录包含判据（CR-T2-006） ────────────────── */
+
+function minimalRecord(id, overrides = {}) {
+  return {
+    version: 1, id, kind: '导出', prefix: 'export', label: '落地一条', owner: '本机',
+    durable: true, status: '排队', attempt: 1, progress: null, artifacts: [], input: null,
+    createdAt: '2026-05-06T02:00:00.000Z', updatedAt: '2026-05-06T02:00:05.000Z',
+    settledAt: null, detail: null, result: null, interrupted: false, cancelReason: null,
+    ...overrides,
+  };
+}
+
+test('任务 id 字符集校验：空串/分隔符/穿越/保留字符一律拒绝，正常 prefix-ordinal 放行', (t) => {
+  const dir = ledger(t);
+  const store = storeMod.createTaskStore({ dir });
+
+  // 正常 id：fileOf 落在台账目录内，save/exists/remove 一路放行
+  assert.equal(store.fileOf('export-1'), path.join(dir, 'export-1.json'));
+  assert.equal(store.exists('export-1'), false);
+  store.save(minimalRecord('export-1'));
+  assert.equal(store.exists('export-1'), true);
+  assert.deepEqual(store.remove('export-1'), [path.join(dir, 'export-1.json')]);
+
+  // 非法 id：fileOf / exists / remove / save 各自都在字符集 + 目录包含判据上被拒
+  const badIds = ['', '../export-1', 'export/1', 'export\\1', 'export.1', 'export_1', 'Export-1', 'export', 'export-1/../x', 'export-1.json'];
+  for (const bad of badIds) {
+    assert.throws(() => store.fileOf(bad), /TASK_BAD_ID/, `${JSON.stringify(bad)} fileOf 应被拒`);
+    assert.throws(() => store.exists(bad), /TASK_BAD_ID/, `${JSON.stringify(bad)} exists 应被拒`);
+    assert.throws(() => store.remove(bad), /TASK_BAD_ID/, `${JSON.stringify(bad)} remove 应被拒`);
+    assert.throws(() => store.save(minimalRecord(bad)), /TASK_BAD_ID/, `${JSON.stringify(bad)} save 应被拒`);
+  }
+});
+
+test('parseRecord：id 不合法的盘上记录收进 problems 跳过、不炸服务；合法记录照常读回', () => {
+  const badParsed = storeMod.parseRecord(JSON.stringify(minimalRecord('export/1')), 'tasks/export-1.json');
+  assert.equal('problem' in badParsed, true);
+  assert.match(badParsed.problem, /id/);
+
+  const goodParsed = storeMod.parseRecord(JSON.stringify(minimalRecord('export-7')), 'tasks/export-7.json');
+  assert.equal('record' in goodParsed, true);
+  assert.equal(goodParsed.record.id, 'export-7');
 });

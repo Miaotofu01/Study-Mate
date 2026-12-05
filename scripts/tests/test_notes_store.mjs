@@ -890,6 +890,12 @@ test('布局多科目绑定/默认/独立视口/notebookId：旧节点保留，�
     (l) => { l.nodes[0].data.notebookId = 'missing'; },
     (l) => { l.nodes[0].data.notebookId = 'BAD_ID'; },
     (l) => { l.folders[1].bindings = [subjectRef()]; },
+    // 根布局视口与目录视口同一套闭口口径：非法字段/额外键/越界值在写入入口拒绝（CR-T3-005）
+    (l) => { l.viewport.extra = 1; },
+    (l) => { l.viewport.zoom = Infinity; },
+    (l) => { l.viewport.x = 1e6 + 1; },
+    (l) => { l.viewport = { x: 0, y: 0, zoom: 0.009 }; },
+    (l) => { l.viewport = { x: '0', y: 0, zoom: 1 }; },
   ];
   for (const mutate of badLayouts) {
     const bad = curriculumLayout();
@@ -899,6 +905,27 @@ test('布局多科目绑定/默认/独立视口/notebookId：旧节点保留，�
     assert.equal(result.status, 400);
     assert.equal(result.code, 'body-invalid');
   }
+});
+
+test('旧布局制品的坏根视口：读侧回落 0/0/1，不炸整份布局（CR-T3-005）', () => {
+  const home = makeHome();
+  // 先落一份合法布局，把 _format.json 标记与数据域建出来，再覆盖成坏视口的旧制品
+  const seeded = writeNotesLayout({ home, layout: curriculumLayout(), expectedVersion: null });
+  assert.equal(seeded.ok, true, JSON.stringify(seeded));
+  const root = notesRoot(home);
+  fs.writeFileSync(path.join(root, 'layout.json'), JSON.stringify({
+    folders: [], nodes: [], edges: [],
+    viewport: { x: null, y: 'bad', zoom: 0.001 },
+  }));
+  const read = readNotesStore({ home });
+  assert.equal(read.ok, true, JSON.stringify(read));
+  assert.deepEqual(read.value.layout.viewport, { x: 0, y: 0, zoom: 1 });
+
+  // 缺省视口的旧制品同样回落默认值
+  fs.writeFileSync(path.join(root, 'layout.json'), JSON.stringify({ folders: [], nodes: [], edges: [] }));
+  const readMissing = readNotesStore({ home });
+  assert.equal(readMissing.ok, true, JSON.stringify(readMissing));
+  assert.deepEqual(readMissing.value.layout.viewport, { x: 0, y: 0, zoom: 1 });
 });
 
 /* ── format2：v1 只读 + 显式升级 + 备份安全 ─────────────────────────────── */
