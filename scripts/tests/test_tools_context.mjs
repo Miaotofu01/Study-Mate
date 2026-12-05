@@ -389,7 +389,9 @@ test('handoff 域要指定 stage；export 域没有读法', async (t) => {
     { tool: 'unit', declaration: { reads: ['handoff', 'workspace'] } }, vault.load,
   );
   assert.throws(() => access.read('handoff'), /要指定 stage/);
-  const missing = access.read('handoff', '/nonexistent/stage');
+  // 用工作区内的不存在相对路径：树外绝对路径现在按 #351 的闸门 fail-closed，
+  // 这条用例要测的是「目标不存在」而不是「树外被放行」。
+  const missing = access.read('handoff', 'nonexistent/stage');
   assert.equal(missing.present, false);
   assert.deepEqual(missing.entries, []);
 });

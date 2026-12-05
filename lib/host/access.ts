@@ -71,6 +71,35 @@ export class DomainViolationError extends Error {
   }
 }
 
+/**
+ * 路径越界：target 归一化后不在学习工作区根之内（文本判据或真身判据任一不过），或是
+ * Windows 上落不了盘 / 会被误读的名字（ADS 流名、保留设备名）。
+ *
+ * 为什么放在 `access.ts`：与 `DomainViolationError` 同属「域边界错误」这一处——工具能碰
+ * 哪些学习数据的两类越权（跨域 / 跨目录）收在同一个文件，域规则表见
+ * `scripts/tests/test_architecture_boundaries.mjs`。
+ *
+ * 为什么不复用 `DomainViolationError`：后者的构造要求 tool / action / domain / declared
+ * 上下文，而这道闸在 vault 层（`resolveTarget`）取址时就炸，那里拿不到工具声明；复用会
+ * 逼着 vault 反向认识工具域，边界反而糊掉。
+ *
+ * 消息首段带 `[PATH_VIOLATION]` 前缀：与 `[DOMAIN_VIOLATION]` 同一条机读约定——宿主只
+ * 提取结构化 `code`，本插件零依赖、拿不到 HarnessError，分类写进消息首段，模型与测试按前缀
+ * 路由。消息里只出现 basename 与一句可照做的话：**绝不带树外绝对路径，也不带工作区绝对
+ * 路径**（那两样回给模型就是把目录结构外泄）。
+ */
+export class PathViolationError extends Error {
+  readonly code = 'PATH_VIOLATION';
+  readonly basename: string;
+
+  constructor(detail: { basename: string; why: string }) {
+    super(`[PATH_VIOLATION] 路径「${detail.basename}」越界：${detail.why}`
+      + '；目标必须落在学习工作区目录之内，请改用工作区内的相对路径。');
+    this.name = 'PathViolationError';
+    this.basename = detail.basename;
+  }
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

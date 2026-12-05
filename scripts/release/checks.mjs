@@ -257,6 +257,10 @@ const groups = {
       'scripts/tests/test_host_library_payload.mjs',
       'scripts/tests/test_host_reference_fence.mjs',
       'scripts/tests/test_host_path_boundary.mjs',
+      // #351：vault 取址出口的统一闸门（文本闸 isWithin + 真身闸 isWithinReal + 入参层名字
+      // 拒绝）。判据本身在 lib/paths.ts，这条钉的是「出口真的接上了判据」——邻近特征化测试测
+      // 的是取址 / 落盘结果，判据换一种写法照样可能绿，所以闸门自己也要一条回归。
+      'scripts/tests/test_host_vault_path_boundary.mjs',
       // 路径包含判据本身（lib/paths.ts）：reference / assets / export / lab 四处共用的那一份，
       // 边界值（同前缀兄弟目录、root 带尾分隔符、软链指出去、断链）逐条钉住。特征化测试测的
       // 是「取址/落盘的结果」，判据换一种写法照样可能绿——所以判据自己也要有一条。
