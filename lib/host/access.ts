@@ -31,7 +31,7 @@ export interface Declaration {
   /**
    * 允许写的域 → 字段路径模式。
    *
-   * 路径用 `/` 分段；段内的 `*` 匹配任意字符（不跨 `/`），独占一段的 `**` 匹配任意多段。
+   * 路径按 `/` 与 `\` 分段；段内的 `*` 匹配任意字符（不跨 `/` 也不跨 `\`），独占一段的 `**` 匹配任意多段。
    * 写文档字段时惯例是 `<域内文件路径>#<字段路径>`，例如
    * `lessons/0003-cpp.io.md#empty_reason`；纯文件动作（改名）就写文件名。
    */
@@ -105,15 +105,26 @@ function escapeRegExp(text: string): string {
 }
 
 function segmentPattern(segment: string): RegExp {
-  // 一个模式段里的 `*` 不跨 `/`：`lessons/*#empty_reason` 能匹配
+  // 一个模式段里的 `*` 不跨 `/` 也不跨 `\`：`lessons/*#empty_reason` 能匹配
   // `lessons/0003-cpp.io.md#empty_reason`，但匹配不到多一层目录的文件。
-  return new RegExp(`^${segment.split('*').map(escapeRegExp).join('[^/]*')}$`);
+  return new RegExp(`^${segment.split('*').map(escapeRegExp).join('[^/\\\\]*')}$`);
+}
+
+/**
+ * 写字段路径必须是域内相对路径：非空、不以 `/` 或 `\` 开头（含 UNC `\\server\share`）、
+ * 不带 `盘符:`、任一段都不是 `..`。在模式匹配之前先过这道闸——绝对路径即使能匹配 `**` 也先被拒。
+ */
+function isDomainRelativePath(path: string): boolean {
+  if (path === '') return false;
+  if (path.startsWith('/') || path.startsWith('\\')) return false;
+  if (/^[A-Za-z]:/.test(path)) return false;
+  return !path.split(/[\\/]/).includes('..');
 }
 
 /** 字段路径模式匹配。`**` 独占一段时才当通配（`*` 单独一段只吃一段）。 */
 export function matchesPattern(pattern: string, path: string): boolean {
-  const patternSegments = pattern.split('/');
-  const pathSegments = path.split('/');
+  const patternSegments = pattern.split(/[\\/]/);
+  const pathSegments = path.split(/[\\/]/);
   const walk = (i: number, j: number): boolean => {
     if (i === patternSegments.length) return j === pathSegments.length;
     const segment = patternSegments[i];
@@ -210,6 +221,14 @@ export function createAccess(
         throw new DomainViolationError({
           tool, action: 'write', domain, target: path, declared: Object.keys(writes),
           why: '这个域不在工具声明的写域里',
+        });
+      }
+      // 域内相对路径闸先于模式匹配：绝对路径、UNC、盘符、带 `..` 段的目标一律拒绝，
+      // 不进到下面的模式比对（这类路径不是「字段名」，是域外取址）。
+      if (!isDomainRelativePath(path)) {
+        throw new DomainViolationError({
+          tool, action: 'write', domain, target: path, declared: patterns,
+          why: '字段路径必须是域内相对路径，不能是绝对路径，也不能含 `..` 段',
         });
       }
       if (!patterns.some((pattern) => matchesPattern(pattern, path))) {

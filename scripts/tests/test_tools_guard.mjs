@@ -249,6 +249,21 @@ test('字段路径模式：`*` 不跨段、`**` 吃任意多段', () => {
   assert.equal(matchesPattern('a/**', 'a'), true, '`**` 可以吃零段');
 });
 
+test('分段符同认反斜杠：`*` 不跨反斜杠段，反斜杠穿越段匹配不到（#366）', () => {
+  // issue #366 验收表：反斜杠不再被当普通文件名字符，`*` 不跨 `\` 分段。
+  assert.equal(matchesPattern('lessons/*', 'lessons/..\\evil.md'), false);
+  assert.equal(matchesPattern('lessons/*', 'lessons\\..\\evil.md'), false);
+  assert.equal(matchesPattern('lessons/*', 'lessons\\0001.md'), true);
+  assert.equal(matchesPattern('nodes/*/status', 'nodes\\0\\status'), true);
+  assert.equal(matchesPattern('lessons/*', 'lessons/a/b.md'), false, '不跨层语义不变');
+});
+
+test('回归护栏：既有正常字段（含 `#` 锚点）判定不变（#366）', () => {
+  assert.equal(matchesPattern('lessons/*', 'lessons/0003-cpp.io.md'), true);
+  assert.equal(matchesPattern('lessons/*#empty_reason', 'lessons/0003-cpp.io.md#empty_reason'), true);
+  assert.equal(matchesPattern('nodes/*/status', 'nodes/0/status'), true);
+});
+
 test('声明写错（不认识的域、空的字段模式）在**注册时**就抛', () => {
   const ctx = fakeContext();
   assert.throws(() => tools.defineStudyTool(ctx.ctx, probeTool({ reads: ['progres'] })),
@@ -358,4 +373,30 @@ test('createAccess 直接用时也要声明：没声明的域读不到数据，�
   assert.equal(access.read('workspace'), 'data');
   assert.throws(() => access.read('pool'), DomainViolationError);
   assert.equal(loaded, 1, '越权时装载器一次都不该被调到——数据根本没露出来');
+});
+
+test('write 在模式匹配前拒绝绝对路径与 `..` 段：被拒目标回调一次都不跑（#366）', () => {
+  const access = createAccess(
+    { tool: 'unit', declaration: { writes: { lessons: ['**'] } } },
+    () => { throw new Error('write 路径上装载器不该被调到'); },
+  );
+  let called = 0;
+  const rejected = [
+    'lessons/..\\evil.md',
+    '..\\evil.md',
+    '/etc/passwd',
+    'C:\\Windows\\x',
+    '\\\\server\\share',
+  ];
+  for (const target of rejected) {
+    assert.throws(
+      () => access.write('lessons', target, () => { called += 1; return '不该返回'; }),
+      DomainViolationError,
+      `${target} 必须抛 DomainViolationError`,
+    );
+  }
+  assert.equal(called, 0, '被拒路径的回调不许执行');
+  const result = access.write('lessons', 'lessons\\0001.md', () => { called += 1; return 'ok'; });
+  assert.equal(result, 'ok');
+  assert.equal(called, 1, '放行路径的回调照常执行并返回其结果');
 });
