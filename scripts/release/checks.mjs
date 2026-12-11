@@ -303,6 +303,8 @@ const groups = {
       // #107 退役了「问答面板的请求体」那一半（`test_core_ask_context.mjs` 随 `lib/core/ask.ts` 一起走）。
       'scripts/tests/test_core_fence_questions.mjs',
       'scripts/tests/test_core_coverage_floor.mjs',
+      // #350：作答完成度（题答完没有、每个锚点答对没有）是纯算术，口径与阅读端题 id 逐字对齐。
+      'scripts/tests/test_core_coverage.mjs',
       // 阅读端（lib/client.js）的契约：token 对比度达 WCAG AA（亮暗两套）、
       // 动效四档与 prefers-reduced-motion、首次引导定位几何（纯函数，node:vm 里跑）
       // 排版那一层（#89）：token 与「字号行高成套」的静态判据（配对齐全、行高无单位数、
@@ -315,6 +317,8 @@ const groups = {
       // 裸字符串条目仍兼容（`::: resources` 那条老路径），另有一条关掉判据的注入反证。
       'scripts/tests/test_client_list.mjs',
       'scripts/tests/test_client_pure.mjs',
+      // #350：顶栏「题已答完」chip 与课件头提示条的接线与文案（有 coverage / 旧 payload 两条路）。
+      'scripts/tests/test_client_coverage_chip.mjs',
       // #262：正式客户端单入口、CSS/许可/React 边界；笔记核心契约不依赖浏览器或真宿主。
       'scripts/tests/test_client_bundle.mjs',
       'scripts/tests/test_notes_imports.mjs',

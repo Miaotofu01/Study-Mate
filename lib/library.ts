@@ -49,6 +49,10 @@ import type { Misconception } from './core/misconceptions.ts';
 // 作答数据（attempts/<NNNN>-<节点id>.json）与课件一一对应，绝不写回题库（ADR-0007）
 import { readAttempts, attemptsVersion } from './attempts.ts';
 import type { AttemptDraft } from './attempts.ts';
+// 作答完成度（题答完没有、每个锚点答对没有）：派生读数，只进 payload 给阅读端当场显示。
+// 它**不写回 progress.yaml**——进度三档仍由总控按证据推（record-keeping 的写入边界）。
+import { computeCoverage } from './core/coverage.ts';
+import type { Coverage } from './core/coverage.ts';
 // 课件页标注（annotations/<NNNN>-<节点id>.json）与 attempts 是**同一族**（ADR-0021）：
 // 同为学生对内容的反应、同为派生记录、同一个栅栏（operationId 幂等 + expectedVersion）。
 // 这里只读它、挂进 payload；写路径归 lib/annotations.ts（阅读端走 POST 路由）。
@@ -141,6 +145,11 @@ interface AttemptsView {
    * 只服务「切 tab / 刷新之后输入框里的字还在」。
    */
   drafts: Record<string, AttemptDraft>;
+  /**
+   * 作答完成度：题答完没有、每个锚点答对没有。**当场读数，不是进度**——阅读端拿它显示
+   * 「题已答完」与一句提示，progress.yaml 一个字也不动（写入边界见 ADR-0010）。
+   */
+  coverage: Coverage;
 }
 
 /**
@@ -578,6 +587,14 @@ function buildSubject(subjectDir: string, dirName: string, workspace: string): S
     // progress 只记有变化的节点，没写的按大纲里的初始快照算
     const rawStatus = run.status || node.status || '未开始';
 
+    // 作答完成度：只数 resolved 锚点分到的题（旧键、缺键都不撑完成度）。纯函数，读不到就是全 0
+    const coverage = computeCoverage(
+      anchors
+        .filter((anchor) => anchor.resolution === 'resolved')
+        .map((anchor) => ({ key: anchor.keys[0], questions: (pool as Record<string, unknown[]>)[anchor.keys[0]] || [] })),
+      attempt === null ? {} : attempt.data.题,
+    );
+
     nodes.push({
       id: nodeId,
       title: pick(node, 'title', nodeId),
@@ -611,6 +628,7 @@ function buildSubject(subjectDir: string, dirName: string, workspace: string): S
           : attempt.version,
         questions: attempt === null ? {} : attempt.data.题,
         drafts: attempt === null ? {} : (attempt.data.草稿 ?? {}),
+        coverage,
       },
       // 标注按 id 升序：对象键序不是契约，界面要稳定就由这里定序（与 attempts 的题 id 同一口径）
       annotations: {
