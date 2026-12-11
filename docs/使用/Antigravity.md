@@ -83,7 +83,7 @@ npm run build:antigravity
 **什么都不用装**：这个插件只有技能、schema、工作区数据骨架与文档，没有引擎脚本，也没有原生工具
 （Python 引擎随 #83 退役）。校验按技能里的自查清单逐项核对；要一份能离线看的，在 `run_command`
 里跑 `npx -y @yunmiao/studymate@latest export`——那条命令要 Node 与一份 React
-（`npm i -g react react-dom`，或设 `STUDYMATE_REACT_DIR`）。
+（React 随包带；想换一份时设 `STUDYMATE_REACT_DIR`）。
 
 ---
 
@@ -134,8 +134,7 @@ npx -y @yunmiao/studymate export
   **不联网、不需要 DSH**——页面跑的就是 DSH 阅读端那一份渲染代码；
 - 想只导一门科目：`--subject <slug>`；想换落点：`--out <目录>`；技能里要产物清单：`--json`。
 
-导出需要一份 React（离线页面要它才能渲染）：`npm i -g react react-dom`，或把
-`STUDYMATE_REACT_DIR` 指到装着 react 的目录。缺了会明确告诉你装什么，不会产出一份打不开的页面。
+导出不需要另装 React：React 的 production 构建随包发（`lib/export/react-dist/`），离线页面自带一份。想换一份时把 `STUDYMATE_REACT_DIR` 指到装着 react 的目录；随包那份若被裁坏了，会明确告诉你缺什么，不会产出一份打不开的页面。
 
 ---
 

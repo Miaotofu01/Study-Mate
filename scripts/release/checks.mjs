@@ -457,6 +457,11 @@ const groups = {
       // 带出（items / ranges 与盘上一致）；产物里 studymate-client.js 仍与 lib/client.js
       // 逐字相同（同一套渲染）、泄漏守卫干净；只读模式下列表/弹层的写入口不出现。
       'scripts/tests/test_export_annotations.mjs',
+      // #350：导出要的 React 现在随包发（lib/export/react-dist/**，KaTeX 同一条先例）。
+      // 钉住：四份 production 构建在盘且版本对得上、空环境直接落到「随包」、upstream 是包内
+      // 相对路径（清单里不许出现机器路径）、显式 $STUDYMATE_REACT_DIR 仍最优先、缺件时
+      // tried 里说清缺哪份。
+      'scripts/tests/test_export_react_bundle.mjs',
       // #91 的 Host 半：随包发的 KaTeX dist（CSS ↔ 字体的双向对账、版本对账、精确 MIME）
       // 与它的投送路由（一条文件一条精确路由、路径落在 /api 之内、取址判据）。
       // 阅读端那一半（题库字段只接数学式、降级可读）在 test_client_math.mjs；
