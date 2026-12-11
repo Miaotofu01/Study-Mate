@@ -30,8 +30,8 @@ export type { ExportManifest, ExportPlan, ExportProduct, ManifestSubject, Produc
 export { runExport, resolveOutDir, writeUnder, ExportCancelledError } from './run.ts';
 export type { ExportOutcome, RunExportOptions } from './run.ts';
 
-export { resolveReact, reactCandidates, ReactMissingError } from './react.ts';
-export type { ReactSources } from './react.ts';
+export { resolveReact, reactCandidates, ReactMissingError, REACT_VERSION, REACT_DIST_DIR } from './react.ts';
+export type { ReactCandidate, ReactSources } from './react.ts';
 
 export { checkExport, scanLeaks, readExportDir, LEAK_RULES } from './guard.ts';
 export type { GuardFile, GuardReport, LeakViolation } from './guard.ts';

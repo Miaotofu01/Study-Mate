@@ -31,7 +31,7 @@ export const AGY_HOST_GUIDE = `## Antigravity 宿主约定（导出时生成）
 
 - **引擎定位与只读资产**：本文件位于 \`<root>/skills/<技能名>/SKILL.md\`；从实际文件路径定位包含 \`skills/\`、\`agents/\`、\`templates/\`、\`schemas/\`、\`rules/\`、\`docs/\` 的插件根目录，记为 \`<root>\`。插件安装目录属于只读静态资产，严禁在 \`<root>\` 下写入临时脚本、数据、测试文件或编译缓存。所有相对的模板、schema、文档路径均相对 \`<root>\` 解析。
 - **没有引擎脚本**：这个插件只有技能、角色、schema、工作区数据骨架与文档，**不含任何校验器或生成器**（DSH 侧的 \`studymate_\` 系列工具在这里一个都调不到，Python 引擎也已退役）。正文里点名原生工具的地方，导出时已经换成**本宿主的做法**：按 \`<root>/schemas/*.schema.json\` 与技能里的格式要求逐项自查，并把自查结论如实报出。缺的能力如实说明，**不要假装调用过工具**，也不要凭空说“已通过校验”。
-- **导出**：学生的阅读体验全靠导出。课完（或学生要一份能离线看的）在 \`run_command\` 里跑 \`npx -y @yunmiao/studymate@latest export\`——没有参数也能跑，产物落在 \`<LEARN_WORKSPACE>/export/\`，入口是 \`index.html\`；随后把它的绝对路径给成可点链接。它要一份 React（\`npm i -g react react-dom\`，或设 \`STUDYMATE_REACT_DIR\` 指过去）。跑不了就如实说明缺什么，不要用别的写法假装导过。
+- **导出**：学生的阅读体验全靠导出。课完（或学生要一份能离线看的）在 \`run_command\` 里跑 \`npx -y @yunmiao/studymate@latest export\`——没有参数也能跑，产物落在 \`<LEARN_WORKSPACE>/export/\`，入口是 \`index.html\`；随后把它的绝对路径给成可点链接。React 随包带，开箱即用（想换一份时设 \`STUDYMATE_REACT_DIR\`）。跑不了就如实说明缺什么，不要用别的写法假装导过。
 - **原生多智能体协同（invoke_subagent）**：总控调度专业角色时，必须使用宿主原生 \`invoke_subagent\` 工具委派对应角色（TypeName 为 \`resource-scout\`、\`image-scout\`、\`curriculum-designer\`、\`learning-coach\`、\`practice-evaluator\`，角色规格在 \`<root>/agents/<角色名>.md\` 中声明）。角色在独立的后台子会话中执行，完成后宿主通过事件驱动通知自动唤醒总控，**严禁使用 sleep 循环或 manage_task 频繁轮询状态**。
   - **调度协同节奏**：资源收集（\`resource-scout\`）先行；资源就绪后，建图片池（\`image-scout\`）与拟大纲（\`curriculum-designer\`）通过 \`invoke_subagent\` 单次数组**并发派发**；课件阶段保持**严格串行**（讲解角色 \`learning-coach\` 交付正文与锚点后，再派 \`practice-evaluator\` 配套出题与设计 Lab）。
   - **边界与通道隔离**：子代理无面向用户的会话通道，不向用户提问，不调用 \`ask_question\`。若缺少上下文或遇到异常，在完成报告中说明并交回总控。

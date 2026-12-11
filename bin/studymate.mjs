@@ -46,7 +46,7 @@ https://github.com/Miaotofu01/Study-Mate/releases/latest/download/studymate-open
 更新使用相同的 install 命令，沿用已有学习工作区。
 export 把学习工作区导成能离线打开的自包含页面：Antigravity / Codex 侧课完默认导一份，
 DSH 侧按需（学生说“导出一份能离线看的”才跑）。落点默认 <工作区>/export/，不需要 DSH；
-它要一份 React（npm i -g react react-dom，或设 STUDYMATE_REACT_DIR 指过去）。
+React 随包带（lib/export/react-dist/），开箱即用；想换一份时设 STUDYMATE_REACT_DIR 指过去。
 build-plugin 供开发者导出 Codex / ChatGPT Work 技能插件目录及 ZIP（默认 ./dist）。
 导出只需要 Node.js，不需要 DSH，也不会更改客户端配置。
 migrate 把旧工作区（2.0.x）的共享记忆 .learning/MEMORY.md 一次性迁成 .learning/MEMORY.yaml：

@@ -23,8 +23,9 @@ import { readLibrary } from '../library.ts';
 import { readReference } from '../reference.ts';
 import { cmpCodePoints } from '../core/format.ts';
 import { KATEX_VERSION, LICENSE_FILE, MATH_FONT_DIR, MATH_JS, hasMathInPlainText, hasMathInProse, katexDistDir, mathAssets } from '../math.ts';
+import { REACT_DIST_DIR } from './react.ts';
 import type { ReactSources } from './react.ts';
-import { ASSETS_DIR } from './page.ts';
+import { ASSETS_DIR, REACT_LICENSE_FILE } from './page.ts';
 import type { VendorKey } from './page.ts';
 import {
   BOOT_FILE, CLIENT_FILE, DATA_FILE, HOST_FILE, MANIFEST_FILE, MATH_ASSET_DIR, MATH_VENDOR_FILE,
@@ -245,8 +246,8 @@ export function planExport(options: PlanExportOptions): ExportPlan {
   const thirdParty: ExportManifest['third_party'] = [];
   const reactFiles = {} as Record<VendorKey, string>;
   for (const [key, moduleName] of Object.entries(VENDOR_MODULES) as [VendorKey, string][]) {
-    const upstream = options.react[key];
-    const body = fs.readFileSync(upstream, 'utf8');
+    const upstreamPath = options.react[key];
+    const body = fs.readFileSync(upstreamPath, 'utf8');
     const file = VENDOR_FILES[key];
     reactFiles[key] = file;
     const text = vendorFile(moduleName, body);
@@ -254,11 +255,17 @@ export function planExport(options: PlanExportOptions): ExportPlan {
     thirdParty.push({
       path: file,
       module: moduleName,
-      // 包内相对路径（不含机器路径）：`react/cjs/react.production.js` 这种
-      upstream: upstream.split(`${path.sep}node_modules${path.sep}`).pop()!.split(path.sep).join('/'),
+      // 包内相对路径（不含机器路径）：`react/cjs/react.production.js` 这种。谁来算见
+      // `react.ts` 的 `upstream`（随包路径里没有 `node_modules`，切法不同）。
+      upstream: options.react.upstream[key],
       version: options.react.version,
       sha256: sha256(body),
     });
+  }
+  /* 许可随副本分发：产物里这四份就是 React 的一份副本，MIT 要求带上版权与许可声明。 */
+  const reactLicense = path.join(REACT_DIST_DIR, 'LICENSE');
+  if (fs.existsSync(reactLicense)) {
+    products.push({ path: REACT_LICENSE_FILE, role: 'asset', from: reactLicense, bytes: fs.statSync(reactLicense).size });
   }
 
   products.push({ path: CLIENT_FILE, role: 'client', text: clientText, bytes: Buffer.byteLength(clientText) });
