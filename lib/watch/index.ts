@@ -282,7 +282,10 @@ function openChannel(ctx: WatchContext, options: ChannelOptions): () => void {
     try {
       ctx.inject(['webServer'], (webCtx) => {
         const mount = (): (() => void) | undefined => {
-          if (closed || disposeWeb || typeof connection?.requestRejection !== 'function') return;
+          // 0.2 用 requestRejection 自己判认证，0.3 换成 admit + 路由级 auth；
+          // 两者都没有时挂上去也认证不了，宁可继续用 /api 兼容流。
+          if (closed || disposeWeb || (typeof connection?.requestRejection !== 'function'
+            && typeof connection?.admit !== 'function')) return;
           const webServer = readService(webCtx, 'webServer') as WebServer | undefined;
           if (typeof webServer?.register !== 'function') return;
           const webChannel = createChannel();

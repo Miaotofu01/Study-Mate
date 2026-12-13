@@ -104,7 +104,9 @@ async function allDefinitions() {
 test('宿主契约：注册点上每个工具的 schema 都过宿主自己的校验器', async t => {
   if (!requireRuntime(t)) return;
 
-  const modulePath = hostModule(runtime, path.join('dsh-tools', 'lib', 'types', 'json-schema.js'));
+  // 0.2 把校验器放在 lib/types/json-schema.js；0.3 收进 lib/index.js 的导出里。
+  const modulePath = hostModule(runtime, path.join('dsh-tools', 'lib', 'types', 'json-schema.js'))
+    ?? hostModule(runtime, path.join('dsh-tools', 'lib', 'index.js'));
   if (modulePath === null) {
     t.skip(`这份宿主安装里找不到 dsh-tools 的 json-schema 模块（${runtime}）：跳过`);
     return;
@@ -135,7 +137,8 @@ test('宿主契约：注册点上每个工具的 schema 都过宿主自己的校
 test('宿主契约：反证——宿主校验器对已知不合规的 schema 必须报错', async t => {
   if (!requireRuntime(t)) return;
 
-  const modulePath = hostModule(runtime, path.join('dsh-tools', 'lib', 'types', 'json-schema.js'));
+  const modulePath = hostModule(runtime, path.join('dsh-tools', 'lib', 'types', 'json-schema.js'))
+    ?? hostModule(runtime, path.join('dsh-tools', 'lib', 'index.js'));
   if (modulePath === null) {
     t.skip('这份宿主安装里找不到 dsh-tools 的 json-schema 模块：跳过');
     return;
