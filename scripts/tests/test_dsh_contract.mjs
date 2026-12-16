@@ -189,21 +189,38 @@ test('宿主契约：反证——宿主校验器对已知不合规的 schema 必
   });
 });
 
+/** 截出某个 `export interface Name { ... }` 的完整块（含嵌套花括号）；找不到返回 null。 */
+function interfaceBlock(source, name) {
+  const at = source.indexOf(`export interface ${name}`);
+  if (at < 0) return null;
+  const start = source.indexOf('{', at);
+  let depth = 0;
+  for (let index = start; index < source.length; index++) {
+    if (source[index] === '{') depth++;
+    else if (source[index] === '}' && --depth === 0) return source.slice(start, index + 1);
+  }
+  return null;
+}
+
 test('宿主契约：参考实现的 createWebhookSession 仍然带着那四个字段', async t => {
   if (!requireRuntime(t)) return;
 
-  const modulePath = hostModule(runtime, path.join('dsh-webhook', 'lib', 'types', 'session.js'));
-  if (modulePath === null) {
-    t.skip(`这份宿主安装里找不到 dsh-webhook 的 session.js（${runtime}）：跳过`);
+  // DSH 0.3 的 npm 包不再随附实验性的 `dsh-webhook`；退回宿主自己的类型声明，
+  // 它同样列出 `CreateAgentOptions` 的这四个字段（字段类型的出处见工程约束 §三）。
+  const webhook = hostModule(runtime, path.join('dsh-webhook', 'lib', 'types', 'session.js'));
+  const types = hostModule(runtime, path.join('dsh-agent', 'lib', 'types', 'index.d.ts'));
+  const declared = types === null ? null : interfaceBlock(fs.readFileSync(types, 'utf8'), 'CreateAgentOptions');
+  const source = webhook !== null ? fs.readFileSync(webhook, 'utf8') : declared;
+  if (source === null) {
+    t.skip(`这份宿主安装里找不到 dsh-webhook 的 session.js，也找不到 dsh-agent 的 CreateAgentOptions 声明（${runtime}）：跳过`);
     return;
   }
-  const source = fs.readFileSync(modulePath, 'utf8');
 
-  // 只认「那次调用块里出现过这几个键」。宿主改了契约（改名、删字段），这里先红，
+  // 只认「那次调用块/声明里出现过这几个键」。宿主改了契约（改名、删字段），这里先红，
   // 然后再去改 lib/ask/session.ts 的调用并重跑 test_host_ask_session.mjs。
   const missing = REFERENCE_CREATE_KEYS.filter(key => !source.includes(key));
   assert.deepEqual(missing, [],
-    `宿主参考调用里不再出现这些字段：${missing.join('、')}——`
+    `宿主参考调用/类型声明里不再出现这些字段：${missing.join('、')}——`
     + '先读那份源码确认新契约，再改 lib/ask/session.ts 与 test_host_ask_session.mjs');
   assert.ok(source.includes('meta') && source.includes('agentPreset'),
     '参考调用里 meta.agentPreset 不见了：按预设建会话的契约可能已经换了写法');

@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import { extractTarGz } from './fixtures/tarball.mjs';
+import { packEntry } from '../release/release.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const runtime = process.env.STUDYMATE_DSH_PACKAGE;
@@ -85,7 +86,7 @@ async function fixture(t) {
   const packs = path.join(directory, 'packs');
   fs.mkdirSync(packs);
   let packed = passed(await run(process.execPath, [npmCli, 'pack', '--ignore-scripts', '--json', '--pack-destination', packs], env, project));
-  const original = path.join(packs, JSON.parse(packed.stdout)[0].filename);
+  const original = path.join(packs, packEntry(packed.stdout).filename);
   const unpacked = path.join(directory, 'unpacked');
   extractTarGz(original, unpacked);
   const packageDirectory = path.join(unpacked, 'package');
@@ -98,7 +99,7 @@ async function fixture(t) {
     manifest.version = version;
     fs.writeFileSync(manifestPath, JSON.stringify(manifest));
     packed = passed(await run(process.execPath, [npmCli, 'pack', '--ignore-scripts', '--json', '--pack-destination', packs], env, packageDirectory));
-    const filename = JSON.parse(packed.stdout)[0].filename;
+    const filename = packEntry(packed.stdout).filename;
     const content = fs.readFileSync(path.join(packs, filename));
     tarballs.set(`/${filename}`, content);
     versions[version] = { ...manifest, dist: { tarball: `/${filename}`,
@@ -128,8 +129,14 @@ async function fixture(t) {
   env.npm_config_registry = registryUrl;
   const data = path.join(workspace, 'keep.txt');
   fs.writeFileSync(data, 'existing learning data');
+  // #70：native 加载的引擎是 profile 里已安装的包，不再往 ~/.dsh/studymate/engine 拷副本；
+  // 版本要从配置的 root 指向的那份 package.json 读（standalone 指 engine，native 指安装包）。
   const engineVersion = () => {
-    const file = path.join(dshHome, 'studymate/engine/package.json');
+    const configFile = path.join(dshHome, 'studymate-config.yaml');
+    if (!fs.existsSync(configFile)) return undefined;
+    const config = JSON.parse(fs.readFileSync(configFile, 'utf8').replace(/^#[^\r\n]*\r?\n/, ''));
+    if (typeof config.root !== 'string') return undefined;
+    const file = path.join(path.resolve(dshHome, config.root), 'package.json');
     return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).version : undefined;
   };
 
@@ -160,12 +167,22 @@ export function apply(ctx){
           scope=createScope(ctx,{});
           await ctx.agentPresets.mount(scope.ctx,'learning');
         }
-        const learning=registry.livePresetMounts().filter(row=>row.presetId==='learning');
-        assert.equal(learning.length,1);
-        if(isModern)assert.deepEqual(await registry.auditRows(learning[0].tree),{failed:[],pending:[]});
-        else assert.deepEqual(await registry.inactiveRows(learning[0].tree),[]);
-        const workflow=[...learning[0].tree.entries()].find(row=>row.options.name==='@deepseek-ai/dsh-workflow-'+process.env.STUDYMATE_CLI_WORKFLOW);
-        assert.equal(workflow?.fiber?.state,2);
+        const workflowName='@deepseek-ai/dsh-workflow-'+process.env.STUDYMATE_CLI_WORKFLOW;
+        if(typeof registry.livePresetMounts==='function'){
+          const learning=registry.livePresetMounts().filter(row=>row.presetId==='learning');
+          assert.equal(learning.length,1);
+          if(isModern)assert.deepEqual(await registry.auditRows(learning[0].tree),{failed:[],pending:[]});
+          else assert.deepEqual(await registry.inactiveRows(learning[0].tree),[]);
+          const workflow=[...learning[0].tree.entries()].find(row=>row.options.name===workflowName);
+          assert.equal(workflow?.fiber?.state,2);
+        }else{
+          // 0.2.1 起注册表不再导出 livePresetMounts；新宿主改读服务自己的
+          // compositionInventory()（与 test_dsh_runtime 同一口径）。
+          const compositions=(await ctx.agentPresets.compositionInventory()).filter(item=>item.id==='learning');
+          assert.equal(compositions.length,1);
+          const workflow=compositions[0].rows.find(row=>row.moduleName===workflowName);
+          assert.equal(workflow?.fiberState,2);
+        }
       }
       result={ok:true,learning:expected,web:true};
     }catch(error){result={ok:false,error:error.message};}
