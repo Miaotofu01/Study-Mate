@@ -6,9 +6,11 @@
      1. **建会话走宿主半**：面板 POST 的是 `/api/studymate/qa/session`，请求体只有
         `{subject, node}`（拼标题用）——**没有** messages / history / sessionId 这些「面板自己
         背会话」的痕迹（旧契约的化身，见 #79 那条套件）；
-     2. **retain 那条会话**：`sessions.retain(id, { source: 'studymateAsk' })`——`mainView`
-        是宿主判「谁是当前会话」的标签，借了它会顶掉学生正在看的会话，所以逐字断言不是它；
+     2. **retain 那条会话**：`sessions.retain(id, { source: 'studymateAsk', facets: { conversation: true } })`
+        ——`mainView` 是宿主判「谁是当前会话」的标签，借了它会顶掉学生正在看的会话；
+        `conversation` facet 是宿主组装正文的门票（DSH ≥ 0.2.3），少它正文就是空的（#380）；
      3. **嵌的是宿主正文**：`SessionProvider` 包着 `conversation.content`（`variant:'embedded'`），
+        入参连同 DSH 0.3 起必填的 `onWorkspaceSelected` 一起给（转给 `ctx.uiWorkspace`），
         并且 Provider 指着的就是我们 retain 的那条引用；
      4. **上一段会话只列答疑会话**：标题前缀认（`title` 而不是会退化成项目名的 `displayTitle`），
         没有可用模型时如实说明、不假装会答。
@@ -198,7 +200,8 @@ test('#105 上一段会话：只列答疑会话，用 title 不用会退化成�
 
 test('#105 注册：main 声明了非 root 子座位（不然永远拿不到 SessionProvider），插件注入会话服务', () => {
   const plugin = loadClient().plugin;
-  assert.deepEqual(plugin.inject, ['slots', 'sessions', 'inputTriggers', 'conversation']);
+  assert.deepEqual(plugin.inject, ['slots', 'sessions', 'inputTriggers', 'conversation', 'uiWorkspace'],
+    '注入表少了服务：conversation.content 的 onWorkspaceSelected 要转给 uiWorkspace（#380）');
   const registered = [];
   plugin.apply({
     get: () => undefined,
@@ -259,7 +262,7 @@ test('#105 建会话：没有现成会话时，面板不去 retain 一条不存�
 
 /* ══ 四、retain：来源标签绝不能用 mainView，卸载时 release ═══════════════ */
 
-test('#105 retain：选中的那条会话用 { source: "studymateAsk" } retain，换会话时 release', () => {
+test('#105 #380 retain：选中的那条会话用 { source: "studymateAsk", facets: { conversation: true } } retain，换会话时 release', () => {
   resetHookState();
   setHookState(frame({ sessionId: 'qa-7', reference: { sessionId: 'qa-7', release() {} } }));
   try {
@@ -268,6 +271,8 @@ test('#105 retain：选中的那条会话用 { source: "studymateAsk" } retain�
     assert.equal(sessions.retained.length, 1, '没有 retain 面板那条会话');
     assert.equal(sessions.retained[0].id, 'qa-7');
     assert.equal(sessions.retained[0].options.source, 'studymateAsk');
+    assert.deepEqual(sessions.retained[0].options.facets, { conversation: true },
+      '没请求 conversation facet：DSH ≥ 0.2.3 按 facet 组装正文，少了它正文整块是空的（#380）');
     assert.notEqual(sessions.retained[0].options.source, 'mainView',
       'mainView 是宿主判「谁是当前会话」的标签，借了它会顶掉学生正在看的会话');
     // 卸载 / 换会话：必须释放，否则那条会话永远不退休
@@ -289,14 +294,43 @@ test('#105 嵌正文：SessionProvider 包着 conversation.content（embedded）
   assert.equal(providers.length, 1, '面板没有用 SessionProvider 把正文罩起来');
   assert.equal(providers[0].props.session, reference, 'SessionProvider 指的不是我们 retain 的那条引用');
 
-  // 罩在里面的就是宿主正文那个工厂，入参只给 embedded / active / hero:false
+  // 罩在里面的就是宿主正文那个工厂：embedded / active / hero:false 之外，DSH 0.3 起
+  // `onWorkspaceSelected` 是必填入参——按官方嵌入用法（ui-subagent）逐字段给，不按用不用得到猜。
   const embedded = findByProp(providers[0].children, 'data-name', 'conversation.content');
   assert.equal(embedded.length, 1, 'SessionProvider 里包的不是 conversation.content');
   assert.equal(embedded[0].props['data-variant'], 'embedded');
   assert.deepEqual(factoryCalls.map((call) => call.name), ['conversation.content']);
-  assert.deepEqual(factoryCalls[0].props, { variant: 'embedded', phase: 'active', hero: false });
+  const { onWorkspaceSelected, ...embedProps } = factoryCalls[0].props;
+  assert.deepEqual(embedProps, { variant: 'embedded', phase: 'active', hero: false });
+  assert.equal(typeof onWorkspaceSelected, 'function', '少了 onWorkspaceSelected：DSH 0.3 起必填，缺了正文不组装（#380）');
   // 渲染得出来 = 这一格真的进了树（不是某个 if 后面的死代码）
   assert.ok(renderText(frame({ sessionId: 'qa-9', reference })).length > 0);
+});
+
+test('#380 工作区选择：conversation.content 的 onWorkspaceSelected 原样转给 ctx.uiWorkspace.openWorkspace', async () => {
+  const opens = [];
+  const uiWorkspace = {
+    openWorkspace: (workspaceId, adopt) => { opens.push({ workspaceId, adopt }); return Promise.resolve(); },
+  };
+  loadClient().plugin.apply({
+    get: (name) => (name === 'sessions' ? sessions : name === 'uiWorkspace' ? uiWorkspace : undefined),
+    slots: { inject: (seat, callback) => { callback(); }, register: () => null },
+  });
+  const reference = { sessionId: 'qa-9', binding: { sessionId: 'qa-9' }, ready: Promise.resolve(), release() {} };
+  const { kit, factoryCalls } = fakeKit();
+  renderTree(frame({ sessionId: 'qa-9', reference }), { hostKit: kit });
+  assert.equal(factoryCalls.length, 1);
+  const adopt = () => Promise.resolve();
+  await factoryCalls[0].props.onWorkspaceSelected('ws-demo', adopt);
+  assert.deepEqual(opens, [{ workspaceId: 'ws-demo', adopt }],
+    '没有把工作区选择照原样转给宿主（uiWorkspace.openWorkspace）');
+});
+
+test('#380 宿主没给 uiWorkspace：工作区选择如实拒绝，不假装成功', async () => {
+  const reference = { sessionId: 'qa-9', binding: { sessionId: 'qa-9' }, ready: Promise.resolve(), release() {} };
+  const { kit, factoryCalls } = fakeKit();
+  renderTree(frame({ sessionId: 'qa-9', reference }), { hostKit: kit });
+  await assert.rejects(factoryCalls[0].props.onWorkspaceSelected('ws-demo', () => {}), /工作区服务/);
 });
 
 test('#105 没有宿主标准件时如实说明（嵌不了就说嵌不了，不是白屏）', () => {

@@ -15,6 +15,16 @@ const EMPTY = Object.freeze({})
 const resourceCache = { current: EMPTY }
 let hostServices = null
 
+// `conversation.content` 从 DSH 0.3 起必填 `onWorkspaceSelected`；转给宿主自己的工作区服务。
+// 没这项时正文不会渲染，所以缺服务要如实拒绝，而不是悄悄吞掉。
+function openWorkspaceInHost(workspaceId, adopt) {
+  const uiWorkspace = hostServices?.uiWorkspace
+  if (!uiWorkspace || typeof uiWorkspace.openWorkspace !== 'function') {
+    return Promise.reject(new Error('这个宿主没有提供工作区服务（uiWorkspace）'))
+  }
+  return uiWorkspace.openWorkspace(workspaceId, adopt)
+}
+
 export function updateResourceCache(resources) {
   resourceCache.current = Object.fromEntries(Object.entries(asResourceMap(resources)).filter(([, resource]) => !resource.trashed))
 }
@@ -182,7 +192,11 @@ export function NativeChatPanel({
       return undefined
     }
     let active = true
-    const retained = hostKit.sessions.retain(selectedId, { source: 'studyMateNativeBridge' })
+    // DSH 从 0.2.3-alpha.1 起按 facet 门控会话正文的组装：不带这一项，正文静默为空。
+    const retained = hostKit.sessions.retain(selectedId, {
+      source: 'studyMateNativeBridge',
+      facets: { conversation: true },
+    })
     setReference(retained)
     setReady(false)
     retained.ready.then(() => {
@@ -311,6 +325,7 @@ export function EmbeddedConversation({ renderFactorySlot }) {
     variant: 'embedded',
     phase: 'active',
     hero: false,
+    onWorkspaceSelected: openWorkspaceInHost,
   })
 }
 
@@ -394,7 +409,7 @@ export function ConversationSessionSlot({ renderFactorySlot }) {
 export { PanelIcon } from './panel-icon.jsx'
 
 export function createClientModule() {
-  const inputTriggers = ['slots', 'sessions', 'inputTriggers', 'conversation']
+  const inputTriggers = ['slots', 'sessions', 'inputTriggers', 'conversation', 'uiWorkspace']
   function apply(ctx) {
     registerNotesLocale(ctx)
     const slots = ctx.get('slots')
@@ -402,7 +417,7 @@ export function createClientModule() {
     const inputTriggers = ctx.get('inputTriggers')
     const conversation = ctx.get('conversation')
     const priorServices = hostServices
-    hostServices = { slots, sessions, inputTriggers, conversation }
+    hostServices = { slots, sessions, inputTriggers, conversation, uiWorkspace: ctx.get('uiWorkspace') }
     ctx.effect(() => () => {
       if (hostServices?.slots === slots) hostServices = priorServices
     }, 'StudyMate: native host services')
