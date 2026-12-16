@@ -51,16 +51,63 @@ function markdown(value) {
     .replace(/[\\`*_[\]#]/g, '\\$&');
 }
 
+const RELEASE_GROUPS = [
+  { key: 'improvement', title: '新增与改进' },
+  { key: 'fix', title: '修复' },
+  { key: 'other', title: '其他' },
+  { key: 'maintenance', title: '维护与内部' },
+];
+const TYPE_GROUPS = {
+  feat: 'improvement', perf: 'improvement',
+  fix: 'fix',
+  docs: 'maintenance', test: 'maintenance', chore: 'maintenance',
+  refactor: 'maintenance', ci: 'maintenance', build: 'maintenance', style: 'maintenance',
+};
+const CONVENTIONAL_TITLE = /^([a-z]+)(?:\(([^()]+)\))?(!)?:\s+(.+)$/s;
+
+function classifyPull(title) {
+  const value = String(title).trim();
+  const match = CONVENTIONAL_TITLE.exec(value);
+  if (!match) return { group: 'other', scope: null, description: value, breaking: false };
+  const [, type, scope, breaking, description] = match;
+  return {
+    group: TYPE_GROUPS[type.toLowerCase()] ?? 'other',
+    scope: scope?.trim() || null,
+    description: description.trim(),
+    breaking: Boolean(breaking),
+  };
+}
+
+/** PR 按用户视角分组：feat/perf 在「新增与改进」，fix 在「修复」，docs/test/chore 等收进
+ * 「维护与内部」，没有 Conventional 前缀的放「其他」。组内按 scope 分子标题，顺序按 PR 号；
+ * `type(scope):` 前缀不进正文，`!` 保留为「破坏性变更」标注。 */
+function groupedPullLines(pulls, url) {
+  const groups = new Map(RELEASE_GROUPS.map(group => [group.key, { title: group.title, plain: [], scopes: new Map() }]));
+  for (const pr of [...pulls].sort((a, b) => a.number - b.number)) {
+    const item = classifyPull(pr.title);
+    const group = groups.get(item.group);
+    const line = `- ${markdown(item.description)}${item.breaking ? '（破坏性变更）' : ''} ([#${pr.number}](${url}/pull/${pr.number}))`;
+    if (item.scope) {
+      if (!group.scopes.has(item.scope)) group.scopes.set(item.scope, []);
+      group.scopes.get(item.scope).push(line);
+    } else {
+      group.plain.push(line);
+    }
+  }
+  const lines = [];
+  for (const group of groups.values()) {
+    if (!group.plain.length && !group.scopes.size) continue;
+    lines.push(`### ${group.title}`, '');
+    if (group.plain.length) lines.push(...group.plain, '');
+    for (const [scope, items] of group.scopes) lines.push(`#### ${markdown(scope)}`, '', ...items, '');
+  }
+  return lines;
+}
+
 export function releaseNotes({ version, baseTag, commits, pulls, date, repository = REPOSITORY }) {
   const url = `https://github.com/${repository}`;
   const lines = [`## [${version}](${url}/releases/tag/v${version}) - ${date}`, ''];
-  if (pulls.length) {
-    lines.push('### 已合并的 Pull Request', '');
-    for (const pr of [...pulls].sort((a, b) => a.number - b.number)) {
-      lines.push(`- ${markdown(pr.title)} ([#${pr.number}](${url}/pull/${pr.number}))`);
-    }
-    lines.push('');
-  }
+  if (pulls.length) lines.push(...groupedPullLines(pulls, url));
   lines.push('### 所有提交', '');
   for (const commit of commits) {
     lines.push(`- ${markdown(commit.subject)} ([${commit.sha.slice(0, 7)}](${url}/commit/${commit.sha}))`);
@@ -286,17 +333,36 @@ export function withInstallationNotes(body, version) {
   return body.slice(0, start) + installation + body.slice(end + INSTALLATION_END.length);
 }
 
-function githubReleaseBody(notes, version) {
-  const body = withInstallationNotes(notes, version);
+function stripInstallationNotes(body) {
+  const start = body.indexOf(INSTALLATION_START);
+  const end = body.indexOf(INSTALLATION_END);
+  if (start < 0 || end < start) return body;
+  return `${body.slice(0, start).trimEnd()}${body.slice(end + INSTALLATION_END.length)}`.trim();
+}
+
+/** Release 正文只放用户视角的 PR 分组摘要：`### 所有提交` 那一节与提交正文留在 CHANGELOG
+ * （完整提交与逐条说明在 CHANGELOG 和「完整比较」里已有，Release 页不再复读一遍）。
+ * 对已生成的正文再跑一次结果不变（重跑不会把页脚叠第二遍）；超长时先丢「维护与内部」，
+ * 再退到只有版本标题与 CHANGELOG 链接。 */
+export function githubReleaseBody(notes, version) {
+  const url = `https://github.com/${REPOSITORY}`;
+  const changelog = `[完整更新记录](${url}/blob/v${version}/CHANGELOG.md)`;
+  const withoutInstall = stripInstallationNotes(notes);
+  const compare = withoutInstall.match(/\[完整比较\]\([^)\n]+\)/)?.[0] ?? null;
+  const footer = compare ? `${changelog} · ${compare}` : changelog;
+  const commits = withoutInstall.indexOf('\n### 所有提交\n');
+  let overview = (commits < 0 ? withoutInstall : withoutInstall.slice(0, commits))
+    .replace(/\n*\[完整更新记录\]\([^)\n]+\)(?: · \[完整比较\]\([^)\n]+\))?\s*$/, '')
+    .trim();
+  if (!overview) overview = `## ${version}`;
+  const base = `${overview}\n\n${footer}`;
+  const body = withInstallationNotes(base, version);
   if (body.length <= GITHUB_RELEASE_BODY_LIMIT) return body;
-  // Keep full commit bodies in CHANGELOG; GitHub limits the complete API body,
-  // including installation instructions. Summarize at section boundaries only.
-  const notice = `本页因 GitHub 正文长度限制省略部分详情，请查看[完整更新记录](https://github.com/${REPOSITORY}/blob/v${version}/CHANGELOG.md)。`;
-  const compact = notes.split('\n').filter(line => !line.startsWith('  > ')).join('\n');
-  const commits = compact.indexOf('\n### 所有提交\n');
-  const overview = commits < 0 ? `## ${version}` : compact.slice(0, commits).trim();
-  for (const summary of [compact, overview, `## ${version}`]) {
-    const candidate = withInstallationNotes(`${summary.trim()}\n\n${notice}`, version);
+  const notice = `本页因 GitHub 正文长度限制省略部分详情，请查看${changelog}。`;
+  const maintenance = overview.search(/\n### 维护与内部\n/);
+  const trimmed = maintenance < 0 ? overview : overview.slice(0, maintenance).trim();
+  for (const summary of [trimmed, `## ${version}`]) {
+    const candidate = withInstallationNotes(`${summary}\n\n${notice}`, version);
     if (candidate.length <= GITHUB_RELEASE_BODY_LIMIT) return candidate;
   }
   throw new Error('GitHub release installation information exceeds the body limit.');
