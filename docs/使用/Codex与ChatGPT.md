@@ -88,7 +88,7 @@ npx -y @yunmiao/studymate export
 工作区按 `--workspace` → `$LEARN_WORKSPACE` → `~/.dsh/studymate-config.yaml` → 当前目录 的顺序定位。
 产物落在 `<学习工作区>/export/`，入口是 `index.html`：样式、公式、图片、题目都在这个目录里，
 不联网也能看。`--subject <slug>` 只导一门、`--out <目录>` 换落点、`--json` 给一行机器可读的产物清单。
-导出需要一份 React（`npm i -g react react-dom`，或设 `STUDYMATE_REACT_DIR`）。
+导出不需要另装 React（`lib/export/react-dist/` 随包发）；想换一份时设 `STUDYMATE_REACT_DIR`。
 
 > 导出的页面就是这一侧的阅读端：它自带样式、公式与判分脚本，不依赖任何插件资源。
 > 需要新内容时改源文件（`.md` / `.quiz.json`）再导一次即可，**没有页面文件要维护**。
@@ -97,7 +97,7 @@ npx -y @yunmiao/studymate export
 
 - **安装后没有技能**：确认安装的是完整插件；重启客户端并新建任务，在技能列表查找 `learning-system`。
 - **更新后仍是旧版**：核对已有插件页面中的版本与下载的 Release 一致，再新建任务。
-- **提示导出跑不起来**：导出要 Node 与一份 React（`npm i -g react react-dom`，或设 `STUDYMATE_REACT_DIR`）；缺什么插件会明说。
+- **提示导出跑不起来**：导出要 Node；React 随包带，不用另装（想换一份时设 `STUDYMATE_REACT_DIR`）。缺什么插件会明说。
 - **提示没有工作区**：给出明确的可写目录，或配置上述环境变量。OpenAI 版本不需要先安装 DSH。
 - **宿主没有联网或子代理**：按现有资料与可用工具执行；角色可以顺序完成，缺失的来源、图片或运行验证应如实说明。
 

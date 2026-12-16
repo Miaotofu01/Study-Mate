@@ -142,7 +142,7 @@ Lessons are **rendered live by the reader**, and HTML is no longer pre-generated
 <details>
 <summary><b>Do I still need to install Python?</b></summary>
 
-No. The engine moved from Python scripts to a TypeScript plugin that ships with the package ([ADR-0002](docs/adr/0002-引擎改用TypeScript.md)), and the installer no longer looks for Python. Only one thing needs extra Node setup: exporting static pages requires a copy of React (`npm i -g react react-dom`, or point `STUDYMATE_REACT_DIR` at one).
+No. The engine moved from Python scripts to a TypeScript plugin that ships with the package ([ADR-0002](docs/adr/0002-引擎改用TypeScript.md)), and the installer no longer looks for Python. Exporting static pages also needs nothing beyond Node.js: a production copy of React ships with the package (`lib/export/react-dist/`), so export works out of the box; point `STUDYMATE_REACT_DIR` at another copy if you want to swap it.
 </details>
 
 For more questions (pitfalls of hand-editing YAML, why the pointer goes wrong after changing outline nodes, whether it works offline), see [User Guide §8 FAQ](docs/使用/使用说明.md#八常见问题).

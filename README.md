@@ -157,7 +157,7 @@ DSH 侧就是**一个插件包**（`@yunmiao/studymate`）：Host 半注册原�
 <details>
 <summary><b>还需要装 Python 吗</b></summary>
 
-不需要。引擎从 Python 脚本迁到了随包发的 TypeScript 插件（[ADR-0002](docs/adr/0002-引擎改用TypeScript.md)），安装器也不再探测 Python。只有一件事另外要 Node：导出静态页面时要一份 React（`npm i -g react react-dom`，或用 `STUDYMATE_REACT_DIR` 指过去）。
+不需要。引擎从 Python 脚本迁到了随包发的 TypeScript 插件（[ADR-0002](docs/adr/0002-引擎改用TypeScript.md)），安装器也不再探测 Python。导出静态页面也只需 Node.js：React 的 production 构建随包发（`lib/export/react-dist/`），装好就能导，不用另外装 React；想换一份时用 `STUDYMATE_REACT_DIR` 指过去。
 </details>
 
 更多问题（手改 YAML 的坑、大纲改节点后指针为什么会错、能不能离线）见 [使用说明 §八 常见问题](docs/使用/使用说明.md#八常见问题)。
