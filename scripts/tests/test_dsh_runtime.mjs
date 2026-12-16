@@ -86,8 +86,12 @@ const PROBE_TOOLS = [
 
 // 0.2.2 起工具执行器换成了「一批调用」：`execute({calls:[{id,name,arguments}]})` 回
 // `{results:[{callId,result}]}`；之前是单次 `{callId,name,arguments}` 直接回结果本身。
-// 判据取宿主有没有 `@deepseek-ai/dsh-tool-executor-native`（0.2.2 新加的包），不看版本号。
+// 判据：0.2.2 有独立执行器包；0.3.0 把它并进 `dsh-tools`（该包也没了），所以再看
+// `dsh-tools` 的版本（0.2.2 起是一批调用）。两代宿主都能判对。
 let batchToolDispatch = false;
+// 0.3.0 把模型侧投影从 `ctx.tools.schemas()` 挪进 systemPrompt 组装，但 `projectToolSchema()`
+// 仍从 `dsh-tools` 导出；probe() 解析宿主模块后赋给这里，给没有 `schemas()` 的宿主用。
+let projectToolSchema = null;
 
 function dispatch(tools, name, args = {}, agent) {
   const signal = new AbortController().signal;
@@ -193,8 +197,13 @@ async function probeNativeTools(app, home, presetTools, presetScope) {
   const missing = STUDY_TOOL_NAMES.filter((name) => !tools.get(name, scope));
   assert.deepEqual(missing, [], `这些原生工具没注册：${missing.join('、')}`);
 
-  // 模型真正看到的那一份：只白名单 name / description / parameters，且说明只有一句
-  const exposed = tools.schemas(scope).filter((schema) => STUDY_TOOL_NAMES.includes(schema.name));
+  // 模型真正看到的那一份：只白名单 name / description / parameters，且说明只有一句。
+  // 0.3.0 起 `ctx.tools` 不再提供 `schemas()`（模型侧投影挪进 systemPrompt 的组装回调），
+  // 但同一个 `projectToolSchema()` 仍从 `dsh-tools` 导出；按宿主能力选一条，两代宿主都能验。
+  const exposed = (typeof tools.schemas === 'function'
+    ? tools.schemas(scope)
+    : tools.getAll(scope).map((definition) => projectToolSchema(definition, false))
+  ).filter((schema) => STUDY_TOOL_NAMES.includes(schema.name));
   assert.equal(exposed.length, STUDY_TOOL_NAMES.length, '九个工具都要出现在模型侧投影里');
   for (const schema of exposed) {
     assert.deepEqual(Object.keys(schema).sort(), ['description', 'name', 'parameters'],
@@ -403,12 +412,20 @@ async function openSse(url, headers, tries = 50) {
   throw new Error(`${url} 一直不是 200（最后是 ${last}）`);
 }
 
-async function probeWatch(app, probe) {
+async function probeWatch(app, probe, startupLines = []) {
   const connection = app.ctx.get('connection');
   const origin = `http://127.0.0.1:${app.ctx.get('webServer').port}`;
 
-  // 宿主打印的那条 URL 自带一次性 token；换出会话 cookie，之后按正常浏览器的方式请求 /api
-  const authorized = await fetch(connection.authenticatedUrl(`${origin}/`), { redirect: 'manual' });
+  // 宿主打印的那条 URL 自带一次性 token；换出会话 cookie，之后按正常浏览器的方式请求 /api。
+  // 0.2.2 之前 `connection.authenticatedUrl()` 直接给；0.3.0 起这个成员没了，URL 只由
+  // `webserver/entry-url` 事件贡献、启动时打印一次（见 dsh-web-app 的 announceReady）。
+  // 事件只发一次，探针拿到 app 时早发完了，所以只能从启动打印里捞。
+  const printed = startupLines.find((line) => /https?:\/\/\S*[?&]token=\S+/.test(line));
+  const entryUrl = typeof connection?.authenticatedUrl === 'function'
+    ? connection.authenticatedUrl(`${origin}/`)
+    : printed && printed.match(/https?:\/\/\S+/)?.[0];
+  assert.ok(entryUrl, `拿不到带登录 token 的启动 URL（宿主启动打印里也没有）：${JSON.stringify(startupLines.slice(-5))}`);
+  const authorized = await fetch(entryUrl, { redirect: 'manual' });
   const cookie = (authorized.headers.getSetCookie?.() ?? [])
     .map((value) => value.split(';')[0]).join('; ');
   assert.ok(cookie, '换不到浏览器会话 cookie');
@@ -505,6 +522,13 @@ async function probe() {
     warnings.push(args.map((value) => String(value)).join(' '));
     originalWarn.apply(console, args);
   };
+  // 0.3.0 起登录 URL 只由启动打印给出（见 probeWatch 的注释），这里先留一份再静音。
+  const startupLines = [];
+  const originalLog = console.log;
+  console.log = (...args) => {
+    startupLines.push(args.map((value) => String(value)).join(' '));
+    originalLog.apply(console, args);
+  };
   process.stdout.write = quiet;
   process.stderr.write = quiet;
   const timer = setTimeout(() => {
@@ -531,7 +555,13 @@ async function probe() {
     try {
       requireRuntime.resolve('@deepseek-ai/dsh-tool-executor-native');
       batchToolDispatch = true;
-    } catch { batchToolDispatch = false; }
+    } catch {
+      // 0.3.0 没有那个独立包了：执行器并进 dsh-tools，按它的版本判「一批调用」。
+      const toolsVersion = JSON.parse(fs.readFileSync(
+        requireRuntime.resolve('@deepseek-ai/dsh-tools/package.json'), 'utf8')).version;
+      batchToolDispatch = atLeastRelease(toolsVersion, 0, 2, 2);
+    }
+    ({ projectToolSchema } = await fromRuntime('dsh-tools'));
     const publicBoot = path.join(runtime, 'lib/profile-boot.js');
     const bootFile = fs.existsSync(publicBoot) ? publicBoot : path.join(runtime, 'lib',
       fs.readdirSync(path.join(runtime, 'lib')).find(file => /^profile-boot-.+\.js$/.test(file)));
@@ -637,7 +667,7 @@ async function probe() {
       ? await probeNativeTools(app, home, presetTools, presetScope) : null;
     // #74：监听与推送（两条路）——同样只在插件真的加载了的时候跑
     const watch = watchProbe && pluginLoaded && modern(manifest.version)
-      ? await probeWatch(app, watchProbe) : null;
+      ? await probeWatch(app, watchProbe, startupLines) : null;
     result = { ok: true, version: manifest.version, webStarted: true, nativeDisabled: migrated,
       learningPresets: roster.filter(preset => preset.id === 'learning').length,
       learningReady: expectLearning && !downgraded, modelRequestsIssued: 0,
