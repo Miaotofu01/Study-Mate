@@ -9,7 +9,7 @@ import { addChangelog, bumpVersion, mergedPullRequests, notesFromChangelog, regi
   releaseNotes, releasePlan, validatePack, verifyPublished, verifyPublishOrder, publishWaitSeconds,
   publicationPending, waitForPublished, CLIENT_ENTRY, CLIENT_CHUNK, CLIENT_NOTICES,
   buildReleasePlugin, ensureGithubRelease, ensureReleaseAsset, ensureReleaseLatest,
-  compareReleaseTags, withInstallationNotes } from './release.mjs';
+  compareReleaseTags, withInstallationNotes, githubReleaseBody } from './release.mjs';
 
 const repository = 'Miaotofu01/Study-Mate';
 const name = '@yunmiao/studymate';
@@ -56,6 +56,111 @@ test('ordinary Chinese commits, full bodies and merged PRs survive changelog gen
   assert.equal(notesFromChangelog(changelog, '0.1.2'), notes.trim());
   assert.throws(() => addChangelog(changelog, '0.1.2', notes), /already contains/);
   assert.throws(() => addChangelog('## [0.1.2](url)\n', '0.1.2', notes), /already contains/);
+});
+
+test('release notes group PRs by user-facing type, then by scope, without commit prefixes', () => {
+  const notes = releaseNotes({ version: '0.2.0', baseTag: 'v0.1.0', date: '2026-09-23',
+    commits: [{ sha: 'b'.repeat(40), subject: 'fix: 提交记录仍全量保留', body: '提交正文' }],
+    pulls: [
+      { number: 3, title: 'test(测试): 补一组用例' },
+      { number: 1, title: 'feat(笔记): 新建视图 *重点*' },
+      { number: 2, title: 'fix(阅读端): 修滚动' },
+      { number: 4, title: '建议：插件详情页完善' },
+      { number: 5, title: 'perf(渲染): 减少重排' },
+      { number: 6, title: 'docs: 更新说明' },
+      { number: 7, title: 'fix: 无 scope 修复' },
+      { number: 8, title: 'feat(笔记)!: 破坏性接口' },
+    ] });
+  const order = ['### 新增与改进', '### 修复', '### 其他', '### 维护与内部', '### 所有提交']
+    .map(heading => notes.indexOf(heading));
+  assert.ok(order.every((index, i) => index >= 0 && (i === 0 || index > order[i - 1])), order.join(','));
+  // feat 与 perf 同组，scope 按首次出现；前缀剥离、转义保留、破坏性标记保留。
+  assert.ok(notes.includes([
+    '### 新增与改进', '',
+    '#### 笔记', '',
+    '- 新建视图 \\*重点\\* ([#1](https://github.com/Miaotofu01/Study-Mate/pull/1))',
+    '- 破坏性接口（破坏性变更） ([#8](https://github.com/Miaotofu01/Study-Mate/pull/8))', '',
+    '#### 渲染', '',
+    '- 减少重排 ([#5](https://github.com/Miaotofu01/Study-Mate/pull/5))', '',
+  ].join('\n')));
+  assert.ok(notes.includes(`### 修复\n\n- 无 scope 修复 ([#7](https://github.com/Miaotofu01/Study-Mate/pull/7))\n\n#### 阅读端\n\n- 修滚动 ([#2](https://github.com/Miaotofu01/Study-Mate/pull/2))\n`));
+  assert.ok(notes.includes('### 其他\n\n- 建议：插件详情页完善 ([#4](https://github.com/Miaotofu01/Study-Mate/pull/4))\n'));
+  assert.ok(notes.includes(`### 维护与内部\n\n- 更新说明 ([#6](https://github.com/Miaotofu01/Study-Mate/pull/6))\n\n#### 测试\n\n- 补一组用例 ([#3](https://github.com/Miaotofu01/Study-Mate/pull/3))\n`));
+  assert.ok(!notes.includes('fix(阅读端):') && !notes.includes('feat(笔记):') && !notes.includes('perf(渲染):'));
+  // CHANGELOG 仍然保留提交清单与正文。
+  assert.match(notes, /### 所有提交\n\n- fix: 提交记录仍全量保留/);
+  assert.match(notes, /  > 提交正文/);
+});
+
+test('release body drops the commit log and keeps grouped PRs, links and installation notes', () => {
+  const notes = releaseNotes({ version: '0.2.0', baseTag: 'v0.1.0', date: '2026-09-23',
+    commits: [{ sha: 'b'.repeat(40), subject: 'fix: 提交记录仍全量保留', body: '提交正文' }],
+    pulls: [
+      { number: 1, title: 'feat(笔记): 新建视图' },
+      { number: 2, title: 'fix(阅读端): 修滚动' },
+      { number: 3, title: 'docs: 更新说明' },
+    ] });
+  const body = githubReleaseBody(notes, '0.2.0');
+  assert.match(body, /^## \[0\.2\.0\]\(https:\/\/github\.com\/Miaotofu01\/Study-Mate\/releases\/tag\/v0\.2\.0\) - 2026-09-23/);
+  assert.match(body, /### 新增与改进/);
+  assert.match(body, /#### 笔记/);
+  assert.match(body, /\[完整更新记录\]\(https:\/\/github\.com\/Miaotofu01\/Study-Mate\/blob\/v0\.2\.0\/CHANGELOG\.md\)/);
+  assert.match(body, /\[完整比较\]\(https:\/\/github\.com\/Miaotofu01\/Study-Mate\/compare\/v0\.1\.0\.\.\.v0\.2\.0\)/);
+  assert.match(body, /npx -y @yunmiao\/studymate@0\.2\.0 install/);
+  assert.doesNotMatch(body, /### 所有提交/);
+  assert.doesNotMatch(body, /提交记录仍全量保留/);
+  // 重跑拿已生成的正文再算一次，结果不变（页脚与安装说明不叠加）。
+  assert.equal(githubReleaseBody(body, '0.2.0'), body);
+});
+
+test('legacy release bodies drop the commit log but keep their old PR section', () => {
+  const legacy = [
+    '## [0.1.2](https://github.com/Miaotofu01/Study-Mate/releases/tag/v0.1.2) - 2026-09-23',
+    '',
+    '### 已合并的 Pull Request',
+    '',
+    '- fix(阅读端): 旧版标题保留 ([#2](https://github.com/Miaotofu01/Study-Mate/pull/2))',
+    '',
+    '### 所有提交',
+    '',
+    '- fix(阅读端): 提交条目 ([aaaaaaa](https://github.com/Miaotofu01/Study-Mate/commit/aaaaaaa))',
+    '',
+    '  > 提交正文',
+    '',
+    '[完整比较](https://github.com/Miaotofu01/Study-Mate/compare/v0.1.0...v0.1.2)',
+  ].join('\n');
+  const body = githubReleaseBody(legacy, '0.1.2');
+  assert.match(body, /### 已合并的 Pull Request/);
+  assert.match(body, /旧版标题保留/);
+  assert.doesNotMatch(body, /### 所有提交/);
+  assert.doesNotMatch(body, /提交条目/);
+  assert.doesNotMatch(body, /提交正文/);
+  assert.match(body, /\[完整比较\]\(https:\/\/github\.com\/Miaotofu01\/Study-Mate\/compare\/v0\.1\.0\.\.\.v0\.1\.2\)/);
+  assert.match(body, /\[完整更新记录\]/);
+});
+
+test('oversized release bodies drop maintenance first, then fall back to version and links', () => {
+  const pulls = [];
+  for (let number = 1; number <= 40; number++) pulls.push({ number, title: `fix(引擎): 第 ${number} 条修复` });
+  for (let number = 41; number <= 3000; number++) pulls.push({ number, title: `test(测试): 第 ${number} 条很长的维护说明${'文'.repeat(60)}` });
+  const notes = releaseNotes({ version: '0.2.0', baseTag: 'v0.1.0', date: '2026-09-23', commits: [], pulls });
+  const trimmed = githubReleaseBody(notes, '0.2.0');
+  assert.ok(trimmed.length <= 125_000, `body length ${trimmed.length}`);
+  assert.match(trimmed, /正文长度限制/);
+  assert.match(trimmed, /### 修复/);
+  assert.doesNotMatch(trimmed, /### 维护与内部/);
+  assert.match(trimmed, /\[完整更新记录\]/);
+  assert.match(trimmed, /npx -y @yunmiao\/studymate@0\.2\.0 install/);
+
+  const fixesOnly = [];
+  for (let number = 1; number <= 2500; number++) fixesOnly.push({ number, title: `fix(引擎): 第 ${number} 条很长的修复说明${'文'.repeat(60)}` });
+  const huge = releaseNotes({ version: '0.2.0', baseTag: 'v0.1.0', date: '2026-09-23', commits: [], pulls: fixesOnly });
+  const fallback = githubReleaseBody(huge, '0.2.0');
+  assert.ok(fallback.length <= 125_000, `body length ${fallback.length}`);
+  assert.match(fallback, /^## 0\.2\.0\n/);
+  assert.match(fallback, /正文长度限制/);
+  assert.match(fallback, /\[完整更新记录\]/);
+  assert.match(fallback, /npx -y @yunmiao\/studymate@0\.2\.0 install/);
 });
 
 test('first release includes history; v0.1 legacy tag bounds later release history', t => {
@@ -400,7 +505,8 @@ test('GitHub release creation and retry update only missing installation informa
 test('a lost POST response still adopts the release GitHub created', async () => {
   const { release } = assetFixture();
   const state = { tag: 'v0.2.0', version: '0.2.0', commit: 'a'.repeat(40) };
-  const body = withInstallationNotes('版本说明', '0.2.0');
+  // mock 的是新 POST 会写出的正文：已经带好分组摘要、链接与安装说明。
+  const body = githubReleaseBody('版本说明', '0.2.0');
   const calls = [];
   let lookups = 0;
   const found = await ensureGithubRelease(state, '版本说明', async (path, options) => {

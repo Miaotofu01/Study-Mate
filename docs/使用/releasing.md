@@ -39,7 +39,7 @@ GitHub 发布 job 引用 `npm` environment，不要求设置审批人。仓库�
 
 静态约束那一层（提示词规则、技能调用面、词表与发布元数据、宿主技能转换）**已并入 `npm test`**，发布前的 Checks 自然会跑；只想单独核对时仍可直接运行 `npm run test:static`。需要核对真实 DSH 兼容性时运行 `npm run test:dsh` 或 `npm run test:dsh-cli`。用法见 [测试说明](../../scripts/tests/README.md)。
 
-检查通过后，流程读取自上一版本 tag 以来的全部 commit，以及 GitHub 关联到这些 commit、已经合入 `main` 的 PR。提交标题和正文都会原样保留（提交写法见 [参与 StudyMate](../../CONTRIBUTING.md)；发布流程只做归类，不校验格式）。现有 `CHANGELOG.md` 内容保留，新条目放在前面。兼容历史 `v0.1` tag；若仓库没有版本 tag，则首次记录完整提交历史。
+检查通过后，流程读取自上一版本 tag 以来的全部 commit，以及 GitHub 关联到这些 commit、已经合入 `main` 的 PR。提交标题和正文都会原样保留在 `CHANGELOG.md`（提交写法见 [参与 StudyMate](../../CONTRIBUTING.md)；发布流程只做归类，不校验格式）。GitHub Release 正文只放按类型分组的 PR 摘要：`feat` / `perf` 归入「新增与改进」，`fix` 归入「修复」，`docs` / `test` / `chore` / `refactor` / `ci` 等归入「维护与内部」，没有 Conventional 前缀的归入「其他」；组内按 scope 分子标题，去掉 `type(scope):` 前缀，保留破坏性 `!` 标记与 PR 链接；完整提交清单与逐条说明留在 `CHANGELOG.md`，并在正文里给出入口。现有 `CHANGELOG.md` 内容保留，新条目放在前面。兼容历史 `v0.1` tag；若仓库没有版本 tag，则首次记录完整提交历史。
 
 随后更新 `package.json`（若有 npm lockfile，也同步根版本），原子推送版本 commit 和 `vX.Y.Z` tag。若 `main` 在检查期间发生变化，发布会停止，需要从最新 `main` 重新触发。正式发包前构建并核对同版本 OpenAI ZIP。包内容经过清单与完整性检查后，使用 `npm pack` 的同一个 tarball 发布到官方 npm registry，附带 provenance；确认 registry 的 SHA-512 完整性相同后创建 GitHub Release，并上传 `studymate-openai.zip`。
 
