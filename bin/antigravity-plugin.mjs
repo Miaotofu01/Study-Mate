@@ -98,13 +98,12 @@ function writeSidecarVendor(readerDir) {
     fs.writeFileSync(file, normalizeEol(vendorFile(VENDOR_MODULES[key], fs.readFileSync(sources[key], 'utf8'))));
   }
   // 第五个：react/jsx-runtime（阅读端构建按这个键取 React 的 JSX 运行时）。
-  const jsxRuntime = path.join(path.dirname(sources.react), 'react-jsx-runtime.production.js');
-  if (fs.existsSync(jsxRuntime)) {
-    fs.writeFileSync(
-      path.join(vendorDir, 'react-jsx-runtime.production.js'),
-      normalizeEol(vendorFile('react/jsx-runtime', fs.readFileSync(jsxRuntime, 'utf8'))),
-    );
-  }
+  // 路径不靠 `dirname(sources.react)` 去猜：随包那份现在五份齐全，`sources.reactJsxRuntime`
+  // 就是 resolveReact 对同一份候选核对过的绝对路径（少它这条候选会被跳过，见 lib/export/react.ts）。
+  fs.writeFileSync(
+    path.join(vendorDir, 'react-jsx-runtime.production.js'),
+    normalizeEol(vendorFile('react/jsx-runtime', fs.readFileSync(sources.reactJsxRuntime, 'utf8'))),
+  );
 }
 
 function inside(parent, child) {

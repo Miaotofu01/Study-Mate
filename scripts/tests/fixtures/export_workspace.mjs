@@ -130,6 +130,12 @@ exports.useRef = function (value) { return { current: value }; };
 exports.useCallback = function (fn) { return fn; };
 `;
 
+const FAKE_REACT_JSX_RUNTIME = `'use strict';
+exports.Fragment = 'react.fragment';
+exports.jsx = function (type, props) { return { type: type, props: props }; };
+exports.jsxs = exports.jsx;
+`;
+
 const FAKE_REACT_DOM = `'use strict';
 exports.flushSync = function (fn) { if (typeof fn === 'function') fn(); };
 `;
@@ -161,6 +167,7 @@ export function fakeReactRoot(dir, version = '0.0.0-fixture') {
   writeFile(root, 'node_modules/react/package.json', pkg('react'));
   writeFile(root, 'node_modules/react/index.js', "module.exports = require('./cjs/react.production.js');\n");
   writeFile(root, 'node_modules/react/cjs/react.production.js', FAKE_REACT);
+  writeFile(root, 'node_modules/react/cjs/react-jsx-runtime.production.js', FAKE_REACT_JSX_RUNTIME);
   writeFile(root, 'node_modules/react-dom/package.json', pkg('react-dom'));
   writeFile(root, 'node_modules/react-dom/index.js', "module.exports = require('./cjs/react-dom.production.js');\n");
   writeFile(root, 'node_modules/react-dom/cjs/react-dom.production.js', FAKE_REACT_DOM);
