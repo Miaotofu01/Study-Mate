@@ -64,13 +64,15 @@ Download **studymate-openai.zip** from the [latest release](https://github.com/M
 
 ### Google Antigravity
 
-Run this in the repository root to build and install in one step:
+Build and install in one step:
 
 ```bash
-node bin/studymate.mjs build-antigravity --install
+npx -y @yunmiao/studymate@latest build-antigravity --install
 ```
 
-Or build a ZIP with `npm run build:antigravity` and import it manually (see the [Antigravity guide](docs/使用/Antigravity.md)).
+Once installed, Antigravity gets a native **StudyMate Reader** panel in the side bar (`sidecar://studymate/reader/`): read lessons, answer and grade practice, annotate, take notes, and run labs against the same study workspace. On machines without Antigravity, `npx -y @yunmiao/studymate@latest export` still produces a self-contained offline page.
+
+From a checkout you can also run `npm run build:antigravity` and import the ZIP manually (see the [Antigravity guide](docs/使用/Antigravity.md)).
 
 ## What It Is
 
@@ -142,7 +144,7 @@ Lessons are **rendered live by the reader**, and HTML is no longer pre-generated
 <details>
 <summary><b>Do I still need to install Python?</b></summary>
 
-No. The engine moved from Python scripts to a TypeScript plugin that ships with the package ([ADR-0002](docs/adr/0002-引擎改用TypeScript.md)), and the installer no longer looks for Python. Only one thing needs extra Node setup: exporting static pages requires a copy of React (`npm i -g react react-dom`, or point `STUDYMATE_REACT_DIR` at one).
+No. The engine moved from Python scripts to a TypeScript plugin that ships with the package ([ADR-0002](docs/adr/0002-引擎改用TypeScript.md)), and the installer no longer looks for Python. Exporting static pages also needs nothing beyond Node.js: a production copy of React ships with the package (`lib/export/react-dist/`), so export works out of the box; point `STUDYMATE_REACT_DIR` at another copy if you want to swap it.
 </details>
 
 For more questions (pitfalls of hand-editing YAML, why the pointer goes wrong after changing outline nodes, whether it works offline), see [User Guide §8 FAQ](docs/使用/使用说明.md#八常见问题).

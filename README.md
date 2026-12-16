@@ -73,16 +73,15 @@ dsh plugin --profile desktop update @yunmiao/studymate@latest
 
 ### Google Antigravity
 
-> **支持范围：只有 `v1.0.0`。** 1.1.0 起的版本不再保证在这一侧可用。
-
-用 `v1.0.0` 那棵树构建并安装（不要用 `main`）：
+一条命令构建并安装：
 
 ```bash
-git checkout v1.0.0
-node bin/studymate.mjs build-antigravity --install
+npx -y @yunmiao/studymate@latest build-antigravity --install
 ```
 
-或者通过 `npm run build:antigravity` 构建 ZIP 包手动导入（详见 [Antigravity 说明](docs/使用/Antigravity.md)）。
+装好后 Antigravity 侧栏多出一个原生 **StudyMate Reader** 面板（`sidecar://studymate/reader/`）：读课件、作答判分、划选标注、记笔记、跑实验都在这里，读写的是同一个学习工作区。没有 Antigravity 的机器仍可用 `npx -y @yunmiao/studymate@latest export` 导一份离线静态页面。
+
+在仓库里工作时也可以用 `npm run build:antigravity` 构建 ZIP 包手动导入（详见 [Antigravity 说明](docs/使用/Antigravity.md)）。
 
 ## 它是什么
 
@@ -157,7 +156,7 @@ DSH 侧就是**一个插件包**（`@yunmiao/studymate`）：Host 半注册原�
 <details>
 <summary><b>还需要装 Python 吗</b></summary>
 
-不需要。引擎从 Python 脚本迁到了随包发的 TypeScript 插件（[ADR-0002](docs/adr/0002-引擎改用TypeScript.md)），安装器也不再探测 Python。只有一件事另外要 Node：导出静态页面时要一份 React（`npm i -g react react-dom`，或用 `STUDYMATE_REACT_DIR` 指过去）。
+不需要。引擎从 Python 脚本迁到了随包发的 TypeScript 插件（[ADR-0002](docs/adr/0002-引擎改用TypeScript.md)），安装器也不再探测 Python。导出静态页面也只需 Node.js：React 的 production 构建随包发（`lib/export/react-dist/`），装好就能导，不用另外装 React；想换一份时用 `STUDYMATE_REACT_DIR` 指过去。
 </details>
 
 更多问题（手改 YAML 的坑、大纲改节点后指针为什么会错、能不能离线）见 [使用说明 §八 常见问题](docs/使用/使用说明.md#八常见问题)。

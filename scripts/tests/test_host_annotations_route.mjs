@@ -334,6 +334,38 @@ test('没配工作区：500 加一句能自救的话，不抛', async () => {
   assert.match(body.error.message, /studymate-config\.yaml/);
 });
 
+test('#367 未预期异常：500 回固定文案，原始 error.message 只进服务端日志', async () => {
+  const { home } = makeHome();
+  process.env.DSH_HOME = home;
+  const { route } = connect();
+
+  // Proxy 在取任意属性时抛带本机绝对路径的 Error：模拟落在路由 catch 兜底的未预期抛点。
+  // 当前数据层已把 fs 错误转成 `write-failed` 回执，这条主要钉将来新增的未守护抛点。
+  const secretBody = new Proxy({}, {
+    get(target, prop) {
+      // `then` 放行：await 做 thenable 探测会读它；全量抛错会被 `.catch(() => null)` 归成坏请求。
+      if (prop === 'then') return undefined;
+      throw new Error('EACCES: C:\\secret\\workspace\\x.json');
+    },
+  });
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => { warnings.push(args); };
+  try {
+    const response = await route.fetch({ method: 'POST', json: async () => secretBody });
+    assert.equal(response.status, 500);
+    const body = await response.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.error.code, 'internal');
+    assert.equal(body.error.message, '标注请求未能完成，请保留本地标注并稍后重试。');
+    assert.equal(body.error.message.includes('C:\\secret'), false, '回执不许带本机路径 / OS 错误原文');
+    assert.ok(warnings.some((args) => args.some((arg) => String(arg).includes('C:\\secret'))),
+      '原始错误要原样进服务端日志，供本机排障');
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
 /* ── 4. 课件逐字不变 ──────────────────────────────────────────────────── */
 
 test('整轮写入前后：课件正文逐字节相等（标注绝不写回 .md）', async () => {

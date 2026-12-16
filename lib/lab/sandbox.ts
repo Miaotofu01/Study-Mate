@@ -27,7 +27,7 @@ import path from 'node:path';
 
 /* 路径包含判据只有一份，在 `lib/paths.ts`（全仓四处调用点共用）。这里转出去是为了不改
    `lib/lab/index.ts` 的对外导出面——`isWithin` 本来就是从这个文件导出的。 */
-import { isWithin } from '../paths.ts';
+import { isWithin, isWithinReal, realPathOf } from '../paths.ts';
 export { isWithin };
 
 export interface PathVerdict {
@@ -139,6 +139,29 @@ export function resolveArgumentPath(workspace: string, cwd: string, token: strin
   if (!isWithin(workspace, resolved)) {
     return reject(`命令参数里的路径「${token}」解析到 ${resolved}，出了工作区 ${workspace}——`
       + '这条命令不该碰到工作区外面的东西', workspace);
+  }
+  return { ok: true, resolved, reason: '' };
+}
+
+/**
+ * 解析命令的**程序名**（`argv[0]`）：与参数路径同口径——相对 `cwd` 解析，归一化后必须落在
+ * 工作区之内；已存在的程序再解一次真身，真身出工作区同样拒（软链 / junction 指出去不行）。
+ *
+ * 裸名（不含 `/`）不走这里：那一类交给 PATH 解析（`node`、`python3` 这类解释器 / 命令）。
+ * 比 `resolveArgumentPath` 多一道真身闸：程序名挂到树外链接上，比参数更直接地通向执行层，
+ * 文本包含挡不住链接，所以真身也要在范围内。
+ *
+ * 拒绝消息不带树外绝对路径：只回题目里写的那个程序名与允许范围，不把解析出的落点透出来。
+ */
+export function resolveProgramPath(workspace: string, cwd: string, token: string): PathVerdict {
+  const resolved = path.isAbsolute(token) ? path.normalize(token) : path.resolve(cwd, token);
+  if (!isWithin(workspace, resolved)) {
+    return reject(`命令程序名「${token}」不在工作区之内：程序名只能写 PATH 上的裸命令，`
+      + '或实验目录 / 工作区内的脚本路径', workspace);
+  }
+  const realRoot = realPathOf(workspace);
+  if (!isWithinReal(realRoot, resolved)) {
+    return reject(`命令程序名「${token}」解出真身之后不在工作区之内：软链 / 联接指出去也不行`, workspace);
   }
   return { ok: true, resolved, reason: '' };
 }

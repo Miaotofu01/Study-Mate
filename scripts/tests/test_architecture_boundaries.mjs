@@ -203,10 +203,22 @@ function hasScanTarget(relativePath) {
   return /\bimport\b/.test(code) || /\bfunction\b/.test(code);
 }
 
+/* 随包发的**第三方 production 构建**不是我们的模块（#350：导出的离线页面要自带一份 React，
+   与 `lib/katex/**` 同一条先例）。它们是 CommonJS 字节（`require('react')` 指向别的一份副本），
+   进了 import 图只会被当成「我们的源码用了 require」。所以整目录跳过扫描；跳过之后它们不在
+   `MODULE_FILES` 里，**谁 import 它们都会被判成 escape**——例外只豁免「读字节」，不豁免依赖。
+   新增随包 dist 就登记到这里（并照 KaTeX 的先例写该目录的 README）。 */
+const VENDORED_DIST = ['lib/export/react-dist'];
+
+function isVendoredDist(relativePath) {
+  return VENDORED_DIST.some(dir => relativePath === dir || relativePath.startsWith(`${dir}/`));
+}
+
 function walkSources(absoluteDir, found = []) {
   for (const entry of fs.readdirSync(absoluteDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const full = path.join(absoluteDir, entry.name);
     if (entry.isDirectory()) { walkSources(full, found); continue; }
+    if (isVendoredDist(toRelative(full))) continue;
     if (MODULE_EXTENSIONS.includes(path.extname(entry.name))) found.push(toRelative(full));
   }
   return found;
@@ -505,7 +517,11 @@ function checkArchitecture(graph) {
     violations.push(`JSX 模块没有进扫描（esbuild 转译漏了？不许整类跳过）：${few(suspicious)}`);
   }
 
-  const escaped = graph.dataLoads.filter(load => load.kind === 'escape' || load.kind === 'unresolved');
+  const intoVendored = graph.dataLoads.filter(load => isVendoredDist(load.target));
+  if (intoVendored.length) {
+    violations.push(`import 了随包的第三方 dist（构建字节，不是模块；要读字节就按路径读）：${few(intoVendored.map(load => `${load.from} → ${load.target}`))}`);
+  }
+  const escaped = graph.dataLoads.filter(load => (load.kind === 'escape' || load.kind === 'unresolved') && !isVendoredDist(load.target));
   if (escaped.length) {
     violations.push(`相对 import 落到扫描根（lib/、bin/、client/）之外的源码上或解析不到：${few(escaped.map(load => `${load.from} → ${load.specifier}`))}`);
   }
@@ -708,6 +724,27 @@ test('反证：node:*、外部包、扫描根之外的源码、散落的 require
   assert.match(violations, /不许 import 外部包/);
   assert.match(violations, /落到扫描根/);
   assert.match(violations, /require\(\.\.\.\) 不在这张图的扫描范围里/);
+});
+
+test('随包的第三方 dist 不是模块：不进 import 图，按路径 import 它会落到 escape', () => {
+  const vendored = [...MODULE_FILES].filter(file => isVendoredDist(file));
+  assert.deepEqual(vendored, [], `随包 dist 被当成模块扫进了图：${vendored.join('、')}`);
+  const sample = 'lib/export/react-dist/react/cjs/react.production.js';
+  assert.ok(fs.existsSync(path.join(ROOT, sample)), `${sample} 应该随包在盘上`);
+  const resolved = resolveRelative('lib/export/plan.ts', `./${sample.slice('lib/export/'.length)}`);
+  assert.equal(resolved.kind, 'escape', '不在 MODULE_FILES 里的源码路径要判成 escape，不能悄悄当数据');
+});
+
+test('反证：import 随包 dist 会被单独说清（不是一句含糊的「扫描根之外」）', () => {
+  const graph = synthetic(['lib/export/plan.ts'], [], {
+    dataLoads: [{
+      from: 'lib/export/plan.ts', domain: 'export', specifier: './react-dist/react/cjs/react.production.js',
+      kind: 'escape', target: 'lib/export/react-dist/react/cjs/react.production.js',
+    }],
+  });
+  const violations = checkArchitecture(graph).join('\n');
+  assert.match(violations, /import 了随包的第三方 dist/);
+  assert.match(violations, /lib\/export\/react-dist\/react\/cjs\/react\.production\.js/);
 });
 
 test('反证：跨域读别人的数据文件也会被拦下', () => {

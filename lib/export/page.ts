@@ -66,6 +66,12 @@ export const VENDOR_FILES: Record<VendorKey, string> = {
   reactDom: `${VENDOR_DIR}/react-dom-client.production.js`,
 };
 
+/**
+ * React 的许可随副本走（MIT：分发副本要带版权与许可声明）。跟四份构建一起放 `vendor/`：
+ * KaTeX 的许可落 `assets/katex/` 是因为它有两份**不同**的许可（代码/CSS 与字体），React 只有一份。
+ */
+export const REACT_LICENSE_FILE = `${VENDOR_DIR}/LICENSE.react`;
+
 /* ── 公式（#91）：引擎与它的样式表/字体在产物里的落点 ────────────────────────
    两处的判据不同，别照着一个改另一个（两条都是实测出来的）：
      · **引擎**（`katex.min.js`）走 vendor 包装壳：它自己写着 CommonJS 的 `module.exports`，

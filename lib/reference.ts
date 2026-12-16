@@ -32,6 +32,7 @@ import { IdempotencyLedger, checkOperationId, fingerprintOf, OPERATION_ID_MAX } 
 // 清单排序的判据同理住在纯函数域：`sorted()` 按码位、JS 的 `<` 按 UTF-16 码元，增补平面字符会分叉。
 // `lib/library.ts` 走的也是这一份，同一份清单在两处排出来的顺序必须逐字相同。
 import { cmpCodePoints } from './core/format.ts';
+import { atomicPublishSync } from './atomic-write.ts';
 import type { Stats } from 'node:fs';
 
 /* ── 常量 ──────────────────────────────────────────────────────────────── */
@@ -498,14 +499,22 @@ export function writeReference({ workspace, subject, title, markdown, expectedVe
     if (!isWithinReal(realSubject, candidate)) {
       return refusal(400, 'path-invalid', '算出来的文件名落到科目目录外面了：reference/ 是不是指向别处的符号链接？');
     }
+    let existing: Stats | undefined;
     try {
-      fs.writeFileSync(candidate, content, { flag: 'wx' }); // wx：绝不覆盖已有文件，也不覆盖同名目录
+      existing = fs.lstatSync(candidate);
+    } catch {
+      existing = undefined;
+    }
+    if (existing !== undefined) {
+      // 与原 wx 口径一致：已有文件（或同名目录）绝不覆盖，换下一个候选名 -2、-3……
+      continue;
+    }
+    try {
+      // 原子发布：同目录临时文件 → fsync → rename 覆盖；上面已先核存在，不撞已有文件。
+      atomicPublishSync(candidate, content);
       full = candidate;
       break;
     } catch (error) {
-      // catch 拿到的是 unknown；这里只读 errno 的 code（类型断言，运行期一字未改）
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'EEXIST' || code === 'EISDIR') continue; // 撞名就换 -2、-3……
       return refusal(500, 'write-failed', `写不了 ${path.basename(candidate)}：${error instanceof Error ? error.message : String(error)}`);
     }
   }

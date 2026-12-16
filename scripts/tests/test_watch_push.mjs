@@ -164,6 +164,7 @@ test('推送路 B（默认）：webServer 的 exact 路由，认证自己判（�
   assert.equal(routes.length, 1);
   assert.equal(routes[0].kind, 'exact');
   assert.equal(routes[0].path, '/plugins/studymate/events');
+  assert.equal(routes[0].auth, undefined, '0.2 没有路由级认证，不能声明 auth');
 
   const server = await serve((req, res) => {
     if (new URL(req.url, 'http://x').pathname !== routes[0].path) { res.writeHead(404); res.end(); return; }
@@ -187,6 +188,34 @@ test('推送路 B（默认）：webServer 的 exact 路由，认证自己判（�
   const frame = await stream.until((text) => /data: \{.*\}\n\n/.test(text), '变更通知帧');
   assert.match(frame, /"domains":\["pool"\]/);
   await stream.cancel();
+});
+
+test('DSH 0.3：connection 没有 requestRejection 时，/plugins 路由声明宿主认证并挂上', (t) => {
+  useHome(t, { withWorkspace: false });
+  watch.resetWatchRegistryForTests();
+  captureWarnings(t);
+
+  const apiRoutes = [];
+  let mountedRoute;
+  const connection = {
+    fetch: { register(route) { apiRoutes.push(route); return async () => {}; } },
+    admit: () => ({ kind: 'allow' }),
+  };
+  const dispose = watch.registerWatchChannel({
+    get: (name) => name === 'connection' ? connection : undefined,
+    inject(names, mount) {
+      if (!names.includes('webServer')) return;
+      mount({
+        get: () => ({ register(route) { mountedRoute = route; return () => {}; } }),
+        effect(setup) { setup(); },
+      });
+    },
+  });
+  t.after(dispose);
+
+  assert.equal(mountedRoute?.path, '/plugins/studymate/events');
+  assert.equal(mountedRoute.auth, 'required', '0.3 由宿主按 Peer 判认证');
+  assert.equal(apiRoutes.length, 1, '兼容流仍在，切不过去时不至于全断');
 });
 
 test('connection 与 webServer 都可用时默认走 /plugins，避免 SSE 占住 /api 更新队列', (t) => {

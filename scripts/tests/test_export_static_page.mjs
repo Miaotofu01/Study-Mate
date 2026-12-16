@@ -350,7 +350,7 @@ test('React 解析：显式根命中；一个候选都没有时给一句能照�
   const emptyHome = path.join(root, '空 home');
   fs.mkdirSync(emptyHome, { recursive: true });
   assert.throws(
-    () => resolveReact({ env: { STUDYMATE_REACT_DIR: empty, DSH_HOME: emptyHome }, probeGlobal: false, roots: [], packageRoot: null }),
+    () => resolveReact({ env: { STUDYMATE_REACT_DIR: empty, DSH_HOME: emptyHome }, probeGlobal: false, roots: [], packageRoot: null, bundled: false }),
     (error) => {
       assert.ok(error instanceof ReactMissingError);
       assert.match(error.message, /EXPORT_REACT_MISSING/);
@@ -380,6 +380,7 @@ function flatReactRoot(dir, version = '0.0.0-fixture') {
     write(`node_modules/${name}/index.js`);
   }
   write('node_modules/react/cjs/react.production.js');
+  write('node_modules/react/cjs/react-jsx-runtime.production.js');
   write('node_modules/react-dom/cjs/react-dom.production.js');
   write('node_modules/react-dom/cjs/react-dom-client.production.js');
   write('node_modules/scheduler/cjs/scheduler.production.js');
@@ -399,9 +400,10 @@ test('React 解析：扁平安装（scheduler 提升到顶层）也要命中', (
     '扁平布局里本来就没有嵌套 scheduler，命中不能靠它');
 });
 
-test('React 解析：扁平布局里四个构建缺一个都还是缺件，不许蒙混命中', (t) => {
+test('React 解析：扁平布局里五个构建缺一个都还是缺件，不许蒙混命中', (t) => {
   const builds = [
     'node_modules/react/cjs/react.production.js',
+    'node_modules/react/cjs/react-jsx-runtime.production.js',
     'node_modules/react-dom/cjs/react-dom.production.js',
     'node_modules/react-dom/cjs/react-dom-client.production.js',
     'node_modules/scheduler/cjs/scheduler.production.js',
@@ -416,7 +418,7 @@ test('React 解析：扁平布局里四个构建缺一个都还是缺件，不�
     const emptyHome = path.join(root, '空 home');
     fs.mkdirSync(emptyHome, { recursive: true });
     assert.throws(
-      () => resolveReact({ env: { STUDYMATE_REACT_DIR: flat, DSH_HOME: emptyHome }, probeGlobal: false, roots: [], packageRoot: null }),
+      () => resolveReact({ env: { STUDYMATE_REACT_DIR: flat, DSH_HOME: emptyHome }, probeGlobal: false, roots: [], packageRoot: null, bundled: false }),
       (error) => {
         assert.ok(error instanceof ReactMissingError, `少 ${build} 时必须是 ReactMissingError`);
         return true;

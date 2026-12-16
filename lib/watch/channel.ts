@@ -15,9 +15,13 @@
 
    路 B（默认）`ctx.webServer.register({kind:'exact', path:'/plugins/studymate/events'})`
      裸 node `IncomingMessage`/`ServerResponse`（§6.5 的官方 HMR 模板，逐条照抄）。
-     这条路**不在** `/api` 围栏里，认证得自己判：能拿到 connection 就调
-     `connection.requestRejection(req)`，拿不到就只在 loopback 上用，并且每次建连
-     都会 `console.warn` 一句（不许静默地开一个谁都能读的端点）。
+     这条路**不在** `/api` 围栏里，认证自己判（按宿主能力分三档）：
+     · 0.3 宿主（`connection.admit` 在、`requestRejection` 不在）：注册时声明 `auth: 'required'`，
+       由宿主按 Peer 判，处理器不再重复判（也**不**套本机来源判据——宿主认证通过的非回环访问
+       不该被误拒 403）；
+     · 旧宿主（`connection.requestRejection` 在）：调 `connection.requestRejection(req)`，拒码原样透出；
+     · 两者都没有（`connection` 缺失等）：裸路由只放行本机来源（`localSourceRejection`），
+       其余 403 且不建流，并且每次建连都会 `console.warn` 一句（不许静默地开一个谁都能读的端点）。
 
    没有心跳定时器：loopback 上没有中间代理会掐闲置连接，而写定时器要自己管生命周期
    （拔线、卸载、HMR 重载叠份）。断线由客户端的 EventSource 自己重连，
@@ -138,6 +142,78 @@ export interface ConnectionLike {
     fetch: (request: Request) => Promise<Response> | Response;
   }): () => Promise<void> | void };
   requestRejection?: (request: unknown) => number | undefined;
+  /** 0.3 起用 admit 取代 requestRejection；路由认证交给宿主（注册时声明 `auth: 'required'`）。 */
+  admit?: (request: unknown) => unknown;
+}
+
+/** 本机来源判据能看到的最小请求面（裸 node req 的子集；测试直接造这个形状）。 */
+export interface LocalSourceRequest {
+  headers: { host?: string | string[] | undefined; origin?: string | string[] | undefined };
+  socket?: { remoteAddress?: string | undefined } | undefined;
+}
+
+const LOOPBACK_V4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+
+/** 回环主机名：`localhost`（含子域）、`127.0.0.0/8`、`::1`（含 `::ffff:127.x` 映射形）。 */
+function isLoopbackHostName(name: string): boolean {
+  const lower = name.toLowerCase();
+  if (lower === 'localhost' || lower.endsWith('.localhost')) return true;
+  if (lower === '::1') return true;
+  const v4 = lower.startsWith('::ffff:') ? lower.slice('::ffff:'.length) : lower;
+  return LOOPBACK_V4.test(v4);
+}
+
+/** 拆 Host 权威：`[::1]:3000` / `127.0.0.1:3000` / `localhost`。拆不开（带 @、空段）返回 undefined。 */
+function splitAuthority(authority: string): { host: string; port: string | undefined } | undefined {
+  if (!authority || authority.includes('@') || authority.includes('/')) return undefined;
+  if (authority.startsWith('[')) {
+    const close = authority.indexOf(']');
+    if (close < 0) return undefined;
+    const host = authority.slice(1, close);
+    const rest = authority.slice(close + 1);
+    if (rest === '') return { host, port: undefined };
+    if (!rest.startsWith(':') || rest.length < 2) return undefined;
+    return { host, port: rest.slice(1) };
+  }
+  const parts = authority.split(':');
+  if (parts.length > 2 || parts.some((part) => part === '')) return undefined;
+  return { host: parts[0], port: parts[1] };
+}
+
+function firstHeader(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * 本机来源判据（CR-T2-004）：`connection` 拿不到时裸路由的唯一鉴权。
+ * 纯函数，判据只写这一份；返回 403 表示拒（不建流、不注册订阅者），
+ * undefined 表示放行。放行条件（缺一不可）：
+ *
+ *   1. Host 是回环权威（`localhost` / `127.0.0.0/8` / `::1`，可带端口）；
+ *   2. Origin 在场时必须与 Host 同一权威（跨站 Origin 拒；Origin 缺失**不**放宽）；
+ *   3. peer 地址在场时必须是回环地址（非回环 peer 拒；peer 未知时只靠 Host/Origin 判）。
+ */
+export function localSourceRejection(req: LocalSourceRequest): number | undefined {
+  const hostRaw = firstHeader(req.headers.host);
+  const host = hostRaw ? splitAuthority(hostRaw) : undefined;
+  if (!host || !isLoopbackHostName(host.host)) return 403;
+  const originRaw = firstHeader(req.headers.origin);
+  if (originRaw !== undefined) {
+    let origin: URL;
+    try {
+      origin = new URL(originRaw);
+    } catch {
+      return 403;
+    }
+    const originHost = origin.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase();
+    if (originHost !== host.host.toLowerCase()) return 403;
+    const originPort = origin.port || (origin.protocol === 'https:' ? '443' : '80');
+    const hostPort = host.port || '80';
+    if (originPort !== hostPort) return 403;
+  }
+  const peer = req.socket?.remoteAddress;
+  if (peer !== undefined && !isLoopbackHostName(peer)) return 403;
+  return undefined;
 }
 
 /** 注册路 A。返回 disposer；`register` 抛异常时**不**吞掉（调用方决定是否退到路 B）。 */
@@ -166,23 +242,42 @@ export function registerStreamRoute(
 /* ── 路 B：`ctx.webServer.register` 的裸 node 处理器 ─────────────────────── */
 
 export function registerWebRoute(
-  webServer: { register(route: { kind: 'exact'; path: string; handler: (req: IncomingMessage, res: ServerResponse) => void }): () => void },
+  webServer: { register(route: {
+    kind: 'exact'; path: string;
+    handler: (req: IncomingMessage, res: ServerResponse) => void;
+    auth?: 'required';
+  }): () => void },
   channel: PushChannel,
   connection: ConnectionLike | undefined,
   path = FALLBACK_EVENTS_PATH,
 ): () => void {
+  // 0.3 的 WebRoute 有 auth 字段（默认 required），宿主按 Peer 判；0.2 没有，只能自己判。
+  const hostAuthenticates = typeof connection?.requestRejection !== 'function'
+    && typeof connection?.admit === 'function';
   return webServer.register({
     kind: 'exact',
     path,
+    ...(hostAuthenticates ? { auth: 'required' as const } : {}),
     handler: (req, res) => {
       if (req.method !== 'GET') {
         res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8' });
         res.end('method not allowed');
         return;
       }
-      // 这条路不在 /api 围栏里（§6.5 的原话）：认证自己判
-      const rejection = typeof connection?.requestRejection === 'function' ? connection.requestRejection(req) : undefined;
-      if (rejection !== undefined) { res.writeHead(rejection); res.end(); return; }
+// 这条路不在 /api 围栏里（§6.5 的原话）：认证自己判。
+      // 0.3 宿主由上面声明的 auth: 'required' 判（hostAuthenticates），宿主已判就不再套本机来源判据
+      // ——否则宿主认证通过的非回环访问会被误拒 403（#382 × #363）。
+      if (!hostAuthenticates) {
+        if (typeof connection?.requestRejection === 'function') {
+          // 旧宿主有判据：拒码原样透出；本机来源判据不经过这个分支（#361 验收 1）
+          const rejection = connection.requestRejection(req);
+          if (rejection !== undefined) { res.writeHead(rejection); res.end(); return; }
+        } else {
+          // connection 缺失（或两种判据都给不出）：裸路由不再直接放行，只放行本机来源（CR-T2-004）
+          const rejection = localSourceRejection(req);
+          if (rejection !== undefined) { res.writeHead(rejection); res.end(); return; }
+        }
+      }
       res.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-store',
