@@ -472,7 +472,7 @@ const groups = {
       // 逐字相同（同一套渲染）、泄漏守卫干净；只读模式下列表/弹层的写入口不出现。
       'scripts/tests/test_export_annotations.mjs',
       // #350：导出要的 React 现在随包发（lib/export/react-dist/**，KaTeX 同一条先例）。
-      // 钉住：四份 production 构建在盘且版本对得上、空环境直接落到「随包」、upstream 是包内
+      // 钉住：五份 production 构建在盘（含 Sidecar vendor 要的 react/jsx-runtime）且版本对得上、空环境直接落到「随包」、upstream 是包内
       // 相对路径（清单里不许出现机器路径）、显式 $STUDYMATE_REACT_DIR 仍最优先、缺件时
       // tried 里说清缺哪份。
       'scripts/tests/test_export_react_bundle.mjs',

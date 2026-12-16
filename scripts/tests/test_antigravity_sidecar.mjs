@@ -224,6 +224,10 @@ test('2. Vendor 运行时兜底：删掉产物 vendor/ 后仍能动态生成；�
     }
 
     // 模拟「这台机器没有 React」：候选根全空、npm 探测也没有。
+    // 注意插件自身也带着随包那份 React（engine/lib/export/react-dist，见 lib/export/react.ts）：
+    // 要造出「一个候选都没有」，得把它一起从这份副本里拿掉——否则运行期兜底恒命中随包，
+    // 404 react-missing 那条路永远走不到，这条测试也就测不到它了。
+    fs.rmSync(path.join(readerDir(copy), 'engine', 'lib', 'export', 'react-dist'), { recursive: true, force: true });
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'studymate-agy-no-react-'));
     t.after(() => fs.rmSync(empty, { recursive: true, force: true }));
     process.env.STUDYMATE_REACT_DIR = empty;

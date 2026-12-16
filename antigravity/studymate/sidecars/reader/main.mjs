@@ -226,6 +226,7 @@ function reactMissingResponse(error) {
 
 function vendorSourceFile(sources, moduleName) {
   if (moduleName === 'react/jsx-runtime') {
+    if (sources.reactJsxRuntime) return sources.reactJsxRuntime;
     return sources.react ? path.join(path.dirname(sources.react), 'react-jsx-runtime.production.js') : '';
   }
   if (moduleName === 'react') return sources.react;

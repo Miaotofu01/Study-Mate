@@ -8,7 +8,9 @@
 
    解析顺序（先命中先用，全部命中不了就抛一句能照着做的话）：
      1. `STUDYMATE_REACT_DIR` —— 显式指定（CI / 测试 / 想换一份 React 的机器）；
-     2. **随包的那份** —— `lib/export/react-dist/**`，本包自己带的四份 production 构建，
+     2. **随包的那份** —— `lib/export/react-dist/**`，本包自己带的五份 production 构建
+        （导出页要的四份 + 阅读端 JSX 构建要的 `react/jsx-runtime`：Antigravity Sidecar 的
+        vendor 也按这同一份清单取，少一份它就只能退到别的候选），
         装完就有，不赌机器上装没装过（#350）。随包发第三方 dist 的先例见 `lib/katex/README.md`；
      3. 本包自己的 `node_modules` —— `npm i -D react react-dom` 之后就走这一条；
      4. `NODE_PATH` 里的目录；
@@ -41,18 +43,22 @@ export const REACT_VERSION = '19.3.1';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * 随包的那四份 production 构建。npm 打包会**忽略 `node_modules`**，所以这里是平铺的包目录
+ * 随包的那五份 production 构建（`react/jsx-runtime` 是给阅读端构建与 Antigravity Sidecar
+ * 用的：客户端按 `jsx: 'automatic'` 构建，模块表要 `react/jsx-runtime` 这个键；导出页只搬
+ * 其中四份，但随包这一个根必须五份齐全——否则 Sidecar 的 vendor 会缺第五份）。
+ * npm 打包会**忽略 `node_modules`**，所以这里是平铺的包目录
  * （`react/cjs/…` 而不是 `node_modules/react/cjs/…`），`package.json` 的 `files` 收 `lib/**` 就够。
  */
 export const REACT_DIST_DIR = path.join(HERE, 'react-dist');
 
-/** 四个要搬进导出目录的第三方构建，以及它们在包内的相对路径（诊断与 `third_party.upstream` 共用）。 */
-export type ReactBuildKey = 'react' | 'reactDomCore' | 'reactDom' | 'scheduler';
+/** 要解析的第三方构建，以及它们在包内的相对路径（诊断与 `third_party.upstream` 共用）。 */
+export type ReactBuildKey = 'react' | 'reactJsxRuntime' | 'reactDomCore' | 'reactDom' | 'scheduler';
 
-const BUILD_KEYS: readonly ReactBuildKey[] = ['react', 'reactDomCore', 'reactDom', 'scheduler'];
+const BUILD_KEYS: readonly ReactBuildKey[] = ['react', 'reactJsxRuntime', 'reactDomCore', 'reactDom', 'scheduler'];
 
 const BUILT_FILES: Record<ReactBuildKey, string> = {
   react: 'react/cjs/react.production.js',
+  reactJsxRuntime: 'react/cjs/react-jsx-runtime.production.js',
   reactDomCore: 'react-dom/cjs/react-dom.production.js',
   reactDom: 'react-dom/cjs/react-dom-client.production.js',
   scheduler: 'scheduler/cjs/scheduler.production.js',
@@ -78,9 +84,10 @@ function schedulerFile(from: NodeJS.Require): string {
   return path.join(path.dirname(fromReactDom.resolve('scheduler/package.json')), 'cjs', 'scheduler.production.js');
 }
 
-/** 四个要搬进导出目录的第三方构建。 */
+/** 五个要解析的第三方构建（导出页只搬四份；`reactJsxRuntime` 给 Sidecar 阅读端）。 */
 const FILES: Record<ReactBuildKey, ResolveFrom> = {
   react: packageFile('react', 'cjs', 'react.production.js'),
+  reactJsxRuntime: packageFile('react', 'cjs', 'react-jsx-runtime.production.js'),
   reactDomCore: packageFile('react-dom', 'cjs', 'react-dom.production.js'),
   reactDom: packageFile('react-dom', 'cjs', 'react-dom-client.production.js'),
   scheduler: schedulerFile,
@@ -93,6 +100,8 @@ export interface ReactSources {
   source: string;
   version: string;
   react: string;
+  /** `react/jsx-runtime` 的 production 构建（Sidecar 阅读端 vendor 的第五份）。 */
+  reactJsxRuntime: string;
   reactDom: string;
   reactDomCore: string;
   scheduler: string;
@@ -182,7 +191,7 @@ function resolveIn(root: string): Attempt {
     const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(from.resolve('react/package.json')), 'package.json'), 'utf8'));
     version = typeof pkg.version === 'string' ? pkg.version : '';
   } catch {
-    // 版本读不到不算缺件：四份构建齐了就能用，只是清单里版本号空着。
+    // 版本读不到不算缺件：五份构建齐了就能用，只是清单里版本号空着。
   }
   return {
     ok: true,

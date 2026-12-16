@@ -5,7 +5,8 @@
    只装了 StudyMate 的机器一条都命中不了。现在 `lib/export/react-dist/**` 随包发（与 KaTeX 同一
    条先例），这张套件钉住三件事：
 
-     · 随包的四份 production 构建真的在盘上，版本与 `REACT_VERSION` 对得上；
+     · 随包的五份 production 构建真的在盘上（导出页搬四份，Sidecar 阅读端 vendor 还要
+       `react/jsx-runtime` 这第五份），版本与 `REACT_VERSION` 对得上；
      · 空环境（没设 `STUDYMATE_REACT_DIR`、没有 profile、不 spawn npm）直接命中「随包」，
        且 `third_party.upstream` 是包内相对路径——不许把机器路径写进产物清单；
      · 显式 `STUDYMATE_REACT_DIR` 仍然优先，套件与「想换一份 React」的机器不受影响；
@@ -25,9 +26,10 @@ import { tempDir } from './fixtures/tools.mjs';
 import { removeFile } from './fixtures/fs-rm.mjs';
 import { writeExportWorkspace, fakeReactRoot } from './fixtures/export_workspace.mjs';
 
-/** 四份构建在包内的相对路径（与 `react.ts` 的 `BUILT_FILES` 同形，独立抄一份来对账）。 */
+/** 五份构建在包内的相对路径（与 `react.ts` 的 `BUILT_FILES` 同形，独立抄一份来对账）。 */
 const BUILDS = {
   react: 'react/cjs/react.production.js',
+  reactJsxRuntime: 'react/cjs/react-jsx-runtime.production.js',
   reactDomCore: 'react-dom/cjs/react-dom.production.js',
   reactDom: 'react-dom/cjs/react-dom-client.production.js',
   scheduler: 'scheduler/cjs/scheduler.production.js',
@@ -40,7 +42,7 @@ function emptyEnv(t) {
   return { env: { DSH_HOME: home }, probeGlobal: false, roots: [], packageRoot: null };
 }
 
-test('随包的四份 production 构建都在，版本与 REACT_VERSION 对得上', () => {
+test('随包的五份 production 构建都在，版本与 REACT_VERSION 对得上', () => {
   for (const [key, relative] of Object.entries(BUILDS)) {
     const file = path.join(REACT_DIST_DIR, relative);
     assert.ok(fs.existsSync(file), `随包少了 ${key}：${relative}`);
@@ -95,6 +97,17 @@ test('随包缺一份：候选跳过、原因写进 tried，不许静默落到�
     assert.ok(error.tried.some((line) => line.includes('随包') && line.includes(`缺 ${BUILDS.reactDom}`)),
       `tried 里要说清随包缺哪份（实际：${error.tried.join('；')}）`);
     assert.match(error.message, /重装 @yunmiao\/studymate/, '要给一条能照着做的出路');
+    return true;
+  });
+
+  // 第五份（jsx-runtime）是 Sidecar 阅读端 vendor 要的那份：缺它同样整条候选跳过。
+  const noJsx = path.join(root, 'broken-react-dist-jsx');
+  fs.cpSync(REACT_DIST_DIR, noJsx, { recursive: true });
+  removeFile(path.join(noJsx, BUILDS.reactJsxRuntime));
+  assert.throws(() => resolveReact({ ...emptyEnv(t), reactDistDir: noJsx }), (error) => {
+    assert.ok(error instanceof ReactMissingError);
+    assert.ok(error.tried.some((line) => line.includes('随包') && line.includes(`缺 ${BUILDS.reactJsxRuntime}`)),
+      `缺 jsx-runtime 时 tried 要指名（实际：${error.tried.join('；')}）`);
     return true;
   });
 });
