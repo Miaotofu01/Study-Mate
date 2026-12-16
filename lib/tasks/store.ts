@@ -20,8 +20,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { dshHome } from '../workspace.ts';
+import { isWithin } from '../paths.ts';
 import { isTaskStatus, isTerminal } from './state.ts';
 import type { TaskArtifact, TaskProgress, TaskRecord } from './record.ts';
+
+/**
+ * 任务 id 的合法形状：`<前缀>-<序号>`。前缀与服务侧 `PREFIX_PATTERN` 同一字符集（ASCII
+ * 小写字母开头，后续只放小写字母 / 数字 / 连字符），序号是纯数字——它要当文件名与 URL
+ * 参数，分隔符、`..`、点、下划线、空格、保留字符都不许进（CR-T2-006）。
+ */
+const TASK_ID_PATTERN = /^[a-z][a-z0-9-]*-\d+$/;
+
+/** id 既是文件名片段又是路径拼接输入：字符集之外先拦，拼完再做一次目录包含判据。 */
+function assertValidTaskId(id: string, dir: string): void {
+  if (typeof id !== 'string' || id.length === 0 || !TASK_ID_PATTERN.test(id)) {
+    throw new Error(`[TASK_BAD_ID] 任务 id 非法：${JSON.stringify(id)}`
+      + `（合法形状 <前缀>-<序号>，前缀小写字母开头、只含小写字母/数字/连字符，序号为数字）`);
+  }
+  const file = path.join(dir, `${id}.json`);
+  if (!isWithin(dir, file)) {
+    throw new Error(`[TASK_BAD_ID] 任务 id 越出任务目录：${JSON.stringify(id)}`);
+  }
+}
 
 /** 任务台账目录。`DSH_HOME` 每次现读（测试会把 HOME 指到临时目录，缓存住就串了）。 */
 export function tasksDir(home: string = dshHome()): string {
@@ -29,7 +49,9 @@ export function tasksDir(home: string = dshHome()): string {
 }
 
 export function taskFile(id: string, home?: string): string {
-  return path.join(tasksDir(home), `${id}.json`);
+  const dir = tasksDir(home);
+  assertValidTaskId(id, dir);
+  return path.join(dir, `${id}.json`);
 }
 
 /* ── 读回来时按字段收窄：盘上的文件可能是人手改过的，不许让一个坏字段把整个服务带崩 ── */
@@ -80,6 +102,9 @@ export function parseRecord(text: string, file: string): { record: TaskRecord } 
   }
   const value = raw as Record<string, unknown>;
   if (typeof value.id !== 'string' || value.id === '') return { problem: `${file} 没有 id（先跳过）` };
+  if (!TASK_ID_PATTERN.test(value.id)) {
+    return { problem: `${file} 的 id「${value.id}」不合法（合法形状 <前缀>-<序号>，先跳过）` };
+  }
   if (!isTaskStatus(value.status)) return { problem: `${file} 的状态「${String(value.status)}」不在六态里（先跳过）` };
   const record: TaskRecord = {
     version: 1,
@@ -119,7 +144,10 @@ export interface TaskStore {
 export function createTaskStore(options: { home?: string; dir?: string } = {}): TaskStore {
   const dir = options.dir ?? tasksDir(options.home);
   let counter = 0;
-  const fileOf = (id: string): string => path.join(dir, `${id}.json`);
+  const fileOf = (id: string): string => {
+    assertValidTaskId(id, dir);
+    return path.join(dir, `${id}.json`);
+  };
   return {
     dir,
     fileOf,
