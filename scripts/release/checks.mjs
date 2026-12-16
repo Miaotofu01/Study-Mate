@@ -401,7 +401,7 @@ const groups = {
       // 裸字符串条目仍兼容（`::: resources` 那条老路径），另有一条关掉判据的注入反证。
       'scripts/tests/test_client_list.mjs',
       'scripts/tests/test_client_pure.mjs',
-// CR-T4-001 / CR-T4-002：阅读端链接 scheme 白名单与 SVG 清洗判据（纯函数，node:vm 里跑）。
+      // CR-T4-001 / CR-T4-002：阅读端链接 scheme 白名单与 SVG 清洗判据（纯函数，node:vm 里跑）。
       'scripts/tests/test_client_render_injection.mjs',
       // #350：顶栏「题已答完」chip 与课件头提示条的接线与文案（有 coverage / 旧 payload 两条路）。
       'scripts/tests/test_client_coverage_chip.mjs',
