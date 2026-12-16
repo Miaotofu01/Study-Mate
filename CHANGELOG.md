@@ -1,5 +1,792 @@
 # 更新日志
 
+<!-- studymate-release:v2.2.0 -->
+## [2.2.0](https://github.com/Miaotofu01/Study-Mate/releases/tag/v2.2.0) - 2026-12-16
+
+### 新增与改进
+
+#### Antigravity
+
+- 接入原生 Sidecar 学习面板与契约测试 ([#334](https://github.com/Miaotofu01/Study-Mate/pull/334))
+
+#### 阅读端
+
+- 点击代码解释查看对应代码 ([#339](https://github.com/Miaotofu01/Study-Mate/pull/339))
+- 题答完后显示「题已答完」，但不写回进度 ([#379](https://github.com/Miaotofu01/Study-Mate/pull/379))
+
+#### 无界笔记
+
+- 优化画布节点拖动/折叠连线、顶栏侧栏控件及资源树交互 ([#341](https://github.com/Miaotofu01/Study-Mate/pull/341))
+
+#### 发布
+
+- Release 说明按类型分组 PR，正文不再复读提交清单 ([#386](https://github.com/Miaotofu01/Study-Mate/pull/386))
+
+### 修复
+
+#### 问答
+
+- 普通划选不再自动替换引用 ([#340](https://github.com/Miaotofu01/Study-Mate/pull/340))
+
+#### 发布
+
+- 建 Release 丢响应时按 tag 回读，并校验 latest ([#345](https://github.com/Miaotofu01/Study-Mate/pull/345))
+- 建 Release 不再预占 Latest，补全丢响应对账（\#345 复核意见） ([#384](https://github.com/Miaotofu01/Study-Mate/pull/384))
+
+#### 渲染器
+
+- 代码块里的空行不再被压掉，行号与代码逐行对齐 ([#346](https://github.com/Miaotofu01/Study-Mate/pull/346))
+
+#### peer
+
+- 让 schemastery peer 范围接纳 3.20.0-alpha.1 (\#342) ([#347](https://github.com/Miaotofu01/Study-Mate/pull/347))
+
+#### 安装器
+
+- 插件已接管时陈旧的 installModes 不再挡住原生加载（\#348） ([#349](https://github.com/Miaotofu01/Study-Mate/pull/349))
+
+#### 路径
+
+- Host 取址统一接 isWithin / isWithinReal 双闸，读写同判据 ([#352](https://github.com/Miaotofu01/Study-Mate/pull/352))
+
+#### 渲染
+
+- 链接 scheme 白名单 + SVG innerHTML 清洗（CR-T4-001 / CR-T4-002） ([#357](https://github.com/Miaotofu01/Study-Mate/pull/357))
+- 题型推断对齐 core 旧题库口径（字段存在性 + 冲突 null + 未知呈现） ([#365](https://github.com/Miaotofu01/Study-Mate/pull/365))
+
+#### 数据
+
+- attempts/annotations/reference 写盘改原子替换（CR-T1-001） ([#358](https://github.com/Miaotofu01/Study-Mate/pull/358))
+
+#### reach
+
+- 出站目标接上地址段判据，解析后 IP 再校验一次（CR-T5-002） ([#359](https://github.com/Miaotofu01/Study-Mate/pull/359))
+
+#### lab
+
+- 程序名 argv\[0\] 接入工作区边界判据，树外可执行一律拒（CR-T5-001） ([#360](https://github.com/Miaotofu01/Study-Mate/pull/360))
+
+#### 推送通道
+
+- connection 缺失时裸 SSE 路由只放行本机来源（\#361） ([#363](https://github.com/Miaotofu01/Study-Mate/pull/363))
+
+#### 路由
+
+- 三处未预期 500 改固定文案，原始 error.message 只进服务端日志（CR-T2-005） ([#368](https://github.com/Miaotofu01/Study-Mate/pull/368))
+
+#### host
+
+- guard 字段路径同认反斜杠分段，并拒绝绝对路径与 .. 段（CR-T2-003） ([#369](https://github.com/Miaotofu01/Study-Mate/pull/369))
+
+#### 数据/契约
+
+- 课件编号词边界、任务 id 字符集与根布局 viewport 校验（CR-T1-007 / T2-006 / T3-005） ([#376](https://github.com/Miaotofu01/Study-Mate/pull/376))
+
+#### 导出
+
+- React 随包发，装好就能导出离线页面 ([#378](https://github.com/Miaotofu01/Study-Mate/pull/378))
+- 随包 React 补齐 react/jsx-runtime，修 \#334 × \#378 的 Sidecar vendor 缺件 ([#383](https://github.com/Miaotofu01/Study-Mate/pull/383))
+
+#### 阅读端
+
+- 答疑面板与笔记桥补上 conversation facet 与 onWorkspaceSelected（\#380） ([#381](https://github.com/Miaotofu01/Study-Mate/pull/381))
+
+#### 宿主
+
+- 适配 DSH 0.3 的事件路由认证与运行时探针 ([#382](https://github.com/Miaotofu01/Study-Mate/pull/382))
+
+### 维护与内部
+
+#### notes/渲染
+
+- 删除遗留编辑器与 isOpen 死代码，合并重复 CSS 注释（CR-T3-004 / T4-008 / T4-009） ([#374](https://github.com/Miaotofu01/Study-Mate/pull/374))
+
+#### 门禁
+
+- 去掉重复登记并补纯脚本套件零注册断言（CR-T6-005 / T6-009） ([#375](https://github.com/Miaotofu01/Study-Mate/pull/375))
+
+#### 技能与模板
+
+- 清理退役工具名与常量指针漂移（CR-T1-009 / T7-004~008） ([#377](https://github.com/Miaotofu01/Study-Mate/pull/377))
+
+#### 测试
+
+- 修复 DSH 按需套件在 DSH 0.3 与 npm 12 上的失效 ([#388](https://github.com/Miaotofu01/Study-Mate/pull/388))
+
+### 所有提交
+
+- feat(Antigravity): 接入原生 Sidecar 学习面板与构建闭包 ([9798918](https://github.com/Miaotofu01/Study-Mate/commit/97989184685a108557fd5f0355a07b6483b3de15))
+- test(Antigravity): 新增 Sidecar 契约单测与 Manifest 校验 ([cee6691](https://github.com/Miaotofu01/Study-Mate/commit/cee66913f6f347f8ecc4e69f7e09dc9ac2c8042f))
+- docs(Antigravity): 新增 ADR-0023 并同步使用指南与架构规格 ([d4e4ead](https://github.com/Miaotofu01/Study-Mate/commit/d4e4ead059b77db612f96c3f1924534be77c11d2))
+- merge: 同步 origin/main (\#332)，避开 ADR-0022 重编为 ADR-0023 ([4b92c99](https://github.com/Miaotofu01/Study-Mate/commit/4b92c996b7add7aa485b923ece952e12a21c105e))
+- feat(阅读端): 点击代码解释就地对照源码 ([5ea655b](https://github.com/Miaotofu01/Study-Mate/commit/5ea655b237275f63c47cd403aea86efc31e853a8))
+
+  > 解释中的代码名称可展开带原行号的相关片段并高亮，减少来回滚动查找。同步课件生成规则，让讲解角色用源码中的名称组织解释。
+
+- fix(问答): 普通划选不再自动替换引用 ([abb41ab](https://github.com/Miaotofu01/Study-Mate/commit/abb41aba0dd6949faca5a962ff81fbaf46ca0d40))
+
+  > 复制原文不应覆盖准备提问的上下文。改为右键明确添加，或先进入选择提问模式；更新引用时保留已输入的问题。
+  > 
+  > Refs \#338
+
+- feat(无界笔记): 优化画布卡片拖动/折叠连线、顶栏侧栏控件及资源树交互 ([fff2e31](https://github.com/Miaotofu01/Study-Mate/commit/fff2e31407740c0c071efe8bac08ca9c6f8855e4))
+
+  > - 修复持久化水合（hydrateLayout）强加 dragHandle 导致纯内容节点无法拖动的问题，补齐纯内容节点悬停/选中连线点显示，并将最小与默认内容卡片高度统一对齐至 84px（两行字符高度）
+  > - 修复缩放后折叠卡片时顶层 node.height 盖住 style.height 导致连线点悬空、外框 overflow: hidden 裁切连线点的问题，同步更新节点内部连线坐标并保留缩放后高度
+  > - 左栏「新建」改为纯 + 十字图标，下拉菜单改用 Portal 定位、缩窄为紧凑宽度并统一选项图标与文字对齐，消除左侧裁切
+  > - 左栏折叠按钮移至顶栏「画布 / 文档」左侧并与右栏开关对称，移除冗余的左侧窄轨
+  > - 纳入资源树拖放移动、右栏文件名旁课程关联统一入口、精简不支持文件类型展示及相关文档与回归测试
+
+- Merge remote-tracking branch 'upstream/main' into feat/notes-canvas-and-ui-polish ([4310126](https://github.com/Miaotofu01/Study-Mate/commit/4310126cc976dd8b8518d9c55d6a94ed06edf090))
+- Merge pull request \#341 from Miaotofu01/feat/notes-canvas-and-ui-polish ([eb5ac32](https://github.com/Miaotofu01/Study-Mate/commit/eb5ac3265c3e9490bb6b8bd1cc74a8b62e3fdf75))
+
+  > feat(无界笔记): 优化画布节点拖动/折叠连线、顶栏侧栏控件及资源树交互
+
+- fix(阅读端): 用浮窗展示代码对照 ([702fab7](https://github.com/Miaotofu01/Study-Mate/commit/702fab71ef9d47a2fa3c293739d6e12fe8566dd5))
+- Merge remote-tracking branch 'origin/main' into feat/code-explanation-links ([46ab9d4](https://github.com/Miaotofu01/Study-Mate/commit/46ab9d4ddcab5258caa71e825c62da388bfa584f))
+- fix(问答): 仅在正文划选后显示提问入口 ([e03c183](https://github.com/Miaotofu01/Study-Mate/commit/e03c18322be2557423ebf87fb65b7d71a20ec1f8))
+- Merge remote-tracking branch 'origin/main' into fix/manual-quote-actions ([478b15d](https://github.com/Miaotofu01/Study-Mate/commit/478b15d64ad03fe0f6f8173918264c0c5aeca46b))
+- test(问答): 覆盖划选提问的键盘确认 ([d37dba6](https://github.com/Miaotofu01/Study-Mate/commit/d37dba6e9768e007426aaf3b6ffcb0806b596c85))
+- fix(阅读端): 优先处理代码浮窗的退出键 ([78a220d](https://github.com/Miaotofu01/Study-Mate/commit/78a220d137cfae991c18f8d720465148aab543c4))
+- fix(问答): 保留多段手动追加的引用 ([e427895](https://github.com/Miaotofu01/Study-Mate/commit/e427895aff6a1ecfa2d2005292ef2d9af8787e17))
+- fix(阅读端): 将代码强调线移到行号旁 ([729e899](https://github.com/Miaotofu01/Study-Mate/commit/729e89993ad5626f08498fa354443c6fa0e8087f))
+- fix(阅读端): 固定代码强调线的行号留白 ([d7242ba](https://github.com/Miaotofu01/Study-Mate/commit/d7242bac1cf047825c3dada2cc89445cfbf0834f))
+- fix(发布): 建 Release 丢响应时按 tag 回读，并校验 latest ([455784b](https://github.com/Miaotofu01/Study-Mate/commit/455784bcc58530e32c84ca1933530def00c1cb56))
+
+  > 2026-11-25 发 v2.1.0：GitHub 对 POST /releases 返回 502，Release 实际已经
+  > 建出来（published 15:49:57），publish 却按失败退出——ZIP 没传、make\_latest
+  > 没生效，只能手工补。ensureReleaseAsset 对「响应丢了、服务端已生效」早就有
+  > 回读对账，建 Release 这条路径没有。
+  > 
+  > 现在 POST 报错后按 tag 回读：建成了就当作已有 Release 继续走校验，没建成
+  > 才抛原错误。发布收尾再显式确认 /releases/latest 指向本次版本：缺失或更旧
+  > 时 PATCH make\_latest=true 并回读确认，比本次新则不动，重跑旧版本不会把新
+  > Release 顶掉；这一步放在 ZIP 上传之后，半成品 Release 不拿 Latest 标记。
+  > 
+  > Refs \#344
+
+- fix(渲染器): 代码块里的空行不再塌成零高 ([ce5e1dc](https://github.com/Miaotofu01/Study-Mate/commit/ce5e1dcce5aed013e7cf7d93c0ac5f7f0cc79e6a))
+
+  > 每一行代码是一个独立的块级 span，空行的 span 里没有字，块级空元素的高度就是 0：代码里的
+  > 空行被压掉、不占位，而行号槽照常编号（号是纯文本，行行都有字），整列于是比代码长出一截，
+  > 多出来的号就挂在代码下方。9 行的块里 3 个空行时，屏幕上看得到 6 行代码、行号却排到 9；
+  > 63 行的块里 7 个空行时，代码到第 56 行结束、行号还挂到 63。
+  > 
+  > 给 .smb-code\_\_line 一行的高度（字号 × 行高，与 pre 里那一行同一套 token），空行才与行号
+  > 逐行对得上。槽宽度那条（2.5ch 写死会折行）主线已修，这条是另一半。
+  > 
+  > 本地验证：npm run build:client 通过；npm run test:static 94 项全过；npm run test:types 通过。
+  > npm test 整体 33 项通过、1 项失败——失败的是 test\_bundle.mjs 的 packed npm package 那一条，
+  > 原因是我本机 macOS 上 /private/var 与 /var 的 realpath 差异，干净主线跑同一条同样失败，
+  > 与本次改动无关。
+
+- fix(peer): 让 schemastery peer 范围接纳 3.20.0-alpha.1 (\#342) ([d924788](https://github.com/Miaotofu01/Study-Mate/commit/d9247886e0b368f4916c7a24af358638e8dacf2a))
+
+  > DSH 0.2.3-alpha.2 自带 schemastery 3.20.0-alpha.1，原 peer 范围
+  > ~3.19.0 不含 prerelease 段，新安装会在包管理器里报未满足 peer。
+  > 改为 ~3.19.0 || ~3.20.0-alpha.1：保留 3.19.x 旧宿主线，纳入
+  > 3.20 prerelease 与后续 3.20 稳定版，仍拒绝 4.0 主版本线。
+  > 
+  > devDependencies 的构建期锁定 ~3.19.0 不属于宿主契约，保持不动。
+  > 
+  > 实测（npm 11.13.0 / pnpm 11.24.0 临时消费者工程）：3.19.0 与
+  > 3.20.0-alpha.1 通过；4.0.0 与 4.0.0-alpha.1 仍被拒绝。
+
+- Merge pull request \#347 from Miaotofu01/fix/342-schemastery-peer ([740d4d6](https://github.com/Miaotofu01/Study-Mate/commit/740d4d658b1a9d605fdd74c1f7eb7556102829f7))
+
+  > fix(peer): 让 schemastery peer 范围接纳 3.20.0-alpha.1 (\#342)
+
+- test(渲染器): 补含连续空行的代码块夹具，锁定行号逐行对齐 ([ad078c6](https://github.com/Miaotofu01/Study-Mate/commit/ad078c637b7731f0da650f0b1a2d1398e962fda1))
+
+  > 在 lesson\_body\_test 夹具末尾加一块 python 代码块（2 行非空 + 连续 3 个空行），
+  > 探针逐行取行号与代码行的 top、行高，断言两件事：
+  > - 行号数 = 代码行数，逐行对齐（|top − numTop| ≤ 1px，沿用既有口径）；
+  > - 空行占一行高（≈ 非空行行高，不许塌成 0）。
+  > 
+  > 红-绿对照：临时撤掉 .smb-code\_\_line 的 min-height 后，宽/窄两档这两条断言
+  > 变红（空行高 0、对齐漂移最大 57.56px），套件退出 1；恢复修复后全绿，退出 0。
+  > 
+  > 只改测试夹具与探针读数，未动产品代码，未为可断言暴露额外只读钩子。
+
+- Merge pull request \#340 from CurtisYan/fix/manual-quote-actions ([de4ae00](https://github.com/Miaotofu01/Study-Mate/commit/de4ae009881c6273e3f5e44d7941b21f49dea0e6))
+
+  > fix(问答): 普通划选不再自动替换引用
+
+- Merge pull request \#339 from CurtisYan/feat/code-explanation-links ([1e4436c](https://github.com/Miaotofu01/Study-Mate/commit/1e4436c769f565297b0214e48d51d6b3b38a979f))
+
+  > feat(阅读端): 点击代码解释查看对应代码
+
+- Merge pull request \#346 from yuwang/fix/code-block-blank-lines ([76bfe7a](https://github.com/Miaotofu01/Study-Mate/commit/76bfe7a5d4c720252e191435f26a793f6a6031d9))
+
+  > fix(渲染器): 代码块里的空行不再被压掉，行号与代码逐行对齐
+
+- Merge remote-tracking branch 'origin/main' into feat/antigravity-sidecar-adaptation ([31e02f1](https://github.com/Miaotofu01/Study-Mate/commit/31e02f1cd6d74a9a0c64d9b6677aa7260ff714ba))
+- fix(Antigravity): 跨平台化 %3A 路径断言并适配 v2.1.0 多段引用 ([3b1b7db](https://github.com/Miaotofu01/Study-Mate/commit/3b1b7db335307c15486396c5edd9b3e57c24a866))
+- fix(安装器): 插件已接管时陈旧的 installModes 不再挡住原生加载（\#348） ([7952c36](https://github.com/Miaotofu01/Study-Mate/commit/7952c36837c400699a44920e2425d562f036f675))
+
+  > 先 npx 装过 standalone（2.0.3）、后来改用插件装 2.1.0 的机器上，studymate-config.yaml 里的 installModes\[profile\] 永远是 'standalone'，原生加载的守卫每次启动都抛错：学习模式与答疑模式都不注册，工作区目录也一直没建出来，面板只报「读不到学习工作区」。
+  > 
+  > 归属改判 profile 的 dsh.profile.bundles（与 lib/preset.ts 的 bundleSelected 同一条判据）：清单里有本包＝插件已接管；没有 bundle 的机器照旧抛错。工作区 .learning/subjects 的创建挪到预设注册之前，注册失败也不再伪装成「工作区不存在」。首次升级成功后 installModes 照旧写成 native。
+
+- fix(路径): Host 路径解析接上 isWithin / isWithinReal 双闸，读写两侧同判据 ([8040ae3](https://github.com/Miaotofu01/Study-Mate/commit/8040ae3318ff23b110f29de1a1b7c9582c43d7f8))
+
+  > \`lib/host/vault.ts\` 的 \`resolveTarget\` 只做归一化就把路径交给 \`fs\`：绝对路径
+  > \`path.normalize\` 照用、相对路径 \`path.resolve(workspace, target)\` 照用，中间既没有
+  > 「落点是否还在学习工作区内」的文本判据，也没有 realpath。于是绝对路径、\`../\`、
+  > 反斜杠 \`..\\\`、指向树外的 junction、8.3 短名这五类写法都能读到工作区外的文件；
+  > 写侧 \`lib/tools/paths.ts\` 的 \`subjectDirOf\` 也走同一条 \`pathFactsOf → load('workspace')\`
+  > 链路，能把树外目录当成可写科目目录返回。
+  > 
+  > 仓库里其实已经有全仓唯一一份包含判据（\`lib/paths.ts\` 的 \`isWithin\` /
+  > \`realPathOf\` / \`isWithinReal\`，数据层 reference / assets / export / lab 都在用），
+  > host 只是唯一没接上的那一处。所以这次不新建谓词，只在 \`resolveTarget\` 的归一化
+  > 出口按「文本闸 + 真身闸」顺序判一次：
+  > 
+  > - 文本闸 \`isWithin(workspace, resolved)\`：挡住 \`..\` 归一化后出界与跨盘；
+  > - 真身闸 \`isWithinReal(realPathOf(workspace), resolved)\`：挡住「路径串在树内、
+  >   真身指向树外」的 junction / 短名；realRoot 算不出来一律判越界（fail-closed）。
+  > 
+  > 入参层另外拒掉 ADS 流名（basename 含冒号）与 Windows 保留名（CON / NUL / COM1…）：
+  > 这两类不能指望 realpath 的跨版本行为，必须在进闸前拒。拒绝走
+  > \`PathViolationError\`（\`\[PATH\_VIOLATION\]\` 前缀 + 结构化 code，与 \`DomainViolationError\`
+  > 同形），消息只带 basename，不回显树外或工作区的绝对路径。
+  > 
+  > 写侧因此不需要改一行：\`subjectDirOf\` 的每个候选都经 \`pathFactsOf\` 进
+  > \`resolveTarget\`，闸在出口一处，读写自动同判据。这也正是把它和读侧放在同一个 issue
+  > （\#351）里的原因——两处共用同一对谓词、同一个落点、同一份回归清单，拆开只会产生
+  > 两个近似重复的条目。
+  > 
+  > 新增 \`scripts/tests/test\_host\_vault\_path\_boundary.mjs\` 并登记进 \`checks.mjs\` 的 core 组：
+  > 负例按变体各一条（含 junction 与 8.3 短名，夹具在临时目录现造现弃），正例覆盖树内
+  > 相对/绝对、大小写与分隔符、树内 junction、不存在的目标、含空格与中文的路径，
+  > 外加写侧一条与四个读域的树内正例，防「为了安全把合法路径也拒了」。
+  > 
+  > 既有套件 \`test\_tools\_context.mjs\` 里有一处夹具输入要跟着改：它原本拿树外绝对路径
+  > \`/nonexistent/stage\` 充当「不存在的 stage」探针，恰好依赖了这次要堵的行为。改成工作区内
+  > 的不存在相对路径 \`nonexistent/stage\`，\`present === false\` 与 \`entries\` 为空两条断言原样
+  > 保留——用例要说的是「目标不存在」，不是「树外被放行」。
+  > 
+  > Fixes \#351
+
+- fix(路径): pool 域 node 支路经 lessonDirOf 目录支绕开闸门，同判据收口 ([032a617](https://github.com/Miaotofu01/Study-Mate/commit/032a617578359c8bd3ce76dc1000512b0ce66dae))
+
+  > \`resolveTarget\` 闸加上之后，\`pool\` 域带 \`options.node\` 的那一条还是能出去：
+  > 
+  > \`lib/host/vault.ts:585\` 调 \`lessonDirOf(target)\`，而 \`lessonDirOf\` 的前两个分支
+  > 「target 本身就是目录」完全不过判据——\`isDirectory(target)\` 成立就直接把它（或它下面的
+  > \`lessons/\`）当科目目录返回。于是 \`access.read('pool', '&lt;树外已存在目录&gt;', { node })\`
+  > 能拿树外目录当科目目录，再从那里面按 \`&lt;NNNN&gt;-&lt;node&gt;.quiz.json\` 读题库；
+  > \`lib/lab/tools.ts:562\` 的 \`access.read('pool', args.subject, { node: args.node })\` 是
+  > 工具可达的（\`LAB\_READS\` 含 \`pool\`），\`args.subject\` 由模型给。
+  > 
+  > 补法不是新写一套判据：\`lessonDirOf\` 增加 \`gate\` 形参，调用点传 \`resolveTarget\`
+  > （全局只有 :585 一个调用点），目录支一律先过闸，出界按 \`PATH\_VIOLATION\` 抛。
+  > slug 支路（\`requireSubjectDir\`）不变——它本来就只认「不能带分隔符与 \`..\`」的目录名。
+  > 
+  > 为什么放在这个 PR：它不是新发现的需求，是读侧路径闸本来该盖住的地方——闸在
+  > \`resolveTarget\`，这一支绕过去就等于闸没修完，PR 又会过度声称「读写两侧同判据」。
+  > 两处落在同一文件、同一个出口、同一对谓词，不涉及跨模块契约，也不牵连 B 批。
+  > 
+  > 套件补两条：树外目录带 \`lessons/\` 与 quiz 文件 → 抛 \`PATH\_VIOLATION\` 且不带回题面；
+  > 树内科目 \`lessons/\` 绝对目录 → 照常返回题库，防误拒。
+  > 
+  > Fixes \#351
+
+- fix(测试): 反斜杠穿越负例按平台门控，POSIX 上按原因跳过 ([03e8f35](https://github.com/Miaotofu01/Study-Mate/commit/03e8f35db28b01e38ac2c62fa15355570d94393b))
+
+  > CI（Linux）报出一条红：「负例 3：反斜杠 \`..\\\` 相对穿越被闸下」——
+  > \`AssertionError: Missing expected exception\`。
+  > 
+  > 这不是产品回归：反斜杠在 POSIX 是普通文件名字符，\`..\\outside\\marker.txt\` 在 Linux 上
+  > 就是工作区内的一个文件名，不是路径穿越；闸不拒它是\*\*正确行为\*\*，断言会被拒反而是错的。
+  > 该变体只存在于 Windows（\`\\\` 是分隔符）。
+  > 
+  > 所以只改测试：这条负例在非 win32 上 \`skip\` 并写明原因，Windows 上原样执行（本机实测
+  > 23 pass / 0 fail / 0 skip，退出 0）。不新增任何白名单，也不放宽任何断言。
+  > 
+  > CI 那轮实测（Linux，run 47323270067）：1469 tests / 1464 pass / 1 fail / 4 skip，唯一红
+  > 即本条；13 条 Windows 软链 \`EBADF\` 环境红在 Linux 上转绿。
+  > 
+  > Fixes \#351
+
+- fix(数据): attempts/annotations/reference 写盘改原子替换 ([109bbfc](https://github.com/Miaotofu01/Study-Mate/commit/109bbfcec72428d3491ccf818d3522c4615c4fe8))
+
+  > 三处写盘原先直接 writeFileSync 覆盖目标文件，没有临时发布阶段：进程被杀、
+  > 掉电或磁盘满发生在写入中途时，目标文件留下半截 JSON / Markdown。
+  > 
+  > - attempts、annotations 是派生记录：半截 JSON 读侧降级 null，历史与标注在
+  >   恢复前读成空；版本按坏文本哈希，下一次整份替换被 version-conflict 挡住，
+  >   不能自愈覆盖。
+  > - reference 是学生资料：半截 Markdown 仍进清单、front matter 残缺，丢的是
+  >   不可从其它学习内容重建的原始讲义。
+  > 
+  > 统一走与 lib/notes/store.ts 同口径的原子发布：同目录临时文件 → fsync（文件；
+  > 父目录在 Windows 不支持时按既有口径降级告警）→ 既有版本栅栏原样保留 →
+  > rename 覆盖 → 异常路径清理临时件。临时件点开头、.tmp 收尾、带 pid 与随机段，
+  > 不进目录枚举。对外契约（返回形状、错误码、栅栏语义、拒绝文案）不变。
+  > 
+  > Fixes \#355
+
+- fix(reach): 出站目标接上地址段判据，解析后 IP 再校验一次 ([62f91c4](https://github.com/Miaotofu01/Study-Mate/commit/62f91c4c79cab7ae1cf37cbd9de7c2500f197e5a))
+
+  > CR-T5-002：核验工具原先对目标主机不做任何地址族归类，环回 / 私网 /
+  > 链路本地 / 云元数据地址都能被探测；域名路径也从不看解析结果。
+  > 
+  > - transport.ts：新增纯函数判据，默认拒环回、私网保留段、链路本地、
+  >   云元数据、未指定地址、组播 / 广播。字面 IP 直接归类；域名解析后对
+  >   每个 IP 再过一遍；解析失败 / 判不准一律 fail-closed。
+  > - 直连分支用校验通过的 IP 建连，Host 头与 SNI 保留原 hostname；代理
+  >   分支残留的代理侧解析窗口在 issue 策略与 PR 遗留风险里如实登记。
+  > - tool.ts：出站白名单从 STUDYMATE\_REACH\_ALLOW\_HOSTS 读取（主机名 / IP /
+  >   CIDR），默认空；清单条目只是探测输入，不构成放行声明。
+  > - 拒绝走既有结构化结果，note 不回显内部拓扑细节，只给可照做的建议。
+  > - 新增 L0 套件 test\_reach\_egress\_policy.mjs；既有 reach 套件的回环夹具
+  >   显式加入白名单，生产默认拒绝不变。
+  > 
+  > Fixes \#356
+
+- fix(渲染): 链接走 scheme 白名单，SVG 不再直塞 innerHTML ([4f9dda8](https://github.com/Miaotofu01/Study-Mate/commit/4f9dda840ff75834894dc6e7355c8ed43a7f42d8))
+
+  > 为什么：阅读端两处渲染注入面（CR-T4-001 / CR-T4-002）此前对课件里的
+  > 链接 href 与 SVG 内容不做 scheme / 标签校验——任意 scheme 都能进 href，
+  > SVG 块经 innerHTML 原样透传，内联事件属性与 javascript: 链接可在阅读端
+  > 页面上下文触发。前置条件是恶意或被投毒课件进入库快照（见评审报告
+  > 03-findings/T4-client.md:45-61,64-79；裁决 03b-report-audit/T4.md:17-18）。
+  > 
+  > 改了什么：
+  > - 链接侧新增 safeHref()：先规范化（解 HTML 实体、剥空白/控制字符/零宽
+  >   字符、scheme 部分小写），再按 scheme 白名单放行 http/https/mailto；
+  >   相对路径、\# 锚点、协议相对 // 维持原样；javascript:/data:/vbscript:/file:
+  >   及其大小写混写、前导空白/制表/换行、内嵌控制字符、数字与十六进制实体
+  >   编码、冒号实体等变体一律退化成纯文本，原始可疑串不回显到任何 DOM 属性。
+  > - relatedIsExternal 改用同一套白名单判据；裸相对路径不再被误判为外链，
+  >   继续走本课匹配。
+  > - assetUrl 对危险 scheme 不落进 img src。
+  > - SVG 侧新增 sanitizeSvgMarkup()：DOMParser（image/svg+xml）解析后按
+  >   元素/属性白名单递归重建，摘除 script/foreignObject 等容器、全部 on\*
+  >   事件属性、危险协议的 href/xlink:href/src，外部 use 引用剔除，仅保留
+  >   页内片段 \#…。判据抽成纯函数挂进内部件钩子，供 Node 套件直接断言。
+  > - 顺带并入 CR-T3-003（P3）：notes 文档预览与右栏两处链接入口复用
+  >   CanvasNodes 的 safeHttpUrl，与画布节点口径对齐；服务端契约未改动。
+  > 
+  > 测试：新增 L0 套件 scripts/tests/test\_client\_render\_injection.mjs（32
+  > 用例，沿用既有 client\_harness 的 node:vm 加载姿势），已登记进
+  > scripts/release/checks.mjs 的 core 组，紧接 test\_client\_pure.mjs 之后。
+
+- fix(lab): 脚本入口 argv\[0\] 接上路径包含判据，树外可执行一律拒 ([bdd3466](https://github.com/Miaotofu01/Study-Mate/commit/bdd346661883421ca121147deda2b2541a7293b3))
+
+  > planLabRun 的边界循环原来 slice(1) 只逐参校验，程序名被默认成 PATH 裸命令跳过：
+  > 带 \`..\` 的穿越程序名、经 junction 指到树外的程序名都能放行到唯一 spawn 点。
+  > 这次把 \`argv\[0\]\` 与参数同口径——路径形态的先过工作区文本包含，再解真身判包含；
+  > 裸名仍走 PATH。唯一 spawn 点再加一道 fail-closed 复核闸，判不过不起子进程。
+  > 
+  > - lib/lab/sandbox.ts：新增 resolveProgramPath，复用 lib/paths.ts 的
+  >   isWithin / realPathOf / isWithinReal；拒绝消息不回显树外绝对路径
+  > - lib/lab/tools.ts：规划层在 cwd 判据之后校验程序名，复用现有 refused 回执形态
+  > - lib/lab/runner.ts：spawn 前复核同一判据，越界记「起不来」，不 spawn
+  > - scripts/tests/test\_lab\_argv\_boundary.mjs：5 负例 + 1 正例，登记进 checks.mjs core 组
+  > 
+  > Fixes \#353
+
+- fix(lab): 既有夹具解释器改走 PATH 裸名，适配程序名边界闸 ([9820254](https://github.com/Miaotofu01/Study-Mate/commit/9820254fe8e167fbfed6d9c2014fee6a82af61bd))
+
+  > CR-T5-001 的程序名闸按口径只放行树内脚本路径与裸命令，树外绝对路径程序名
+  > 一律拒。既有 lab 夹具在 POSIX 上会把 process.execPath 的绝对路径写进「证据」
+  > 字段，会被新闸误拒（Linux CI 实测正例全部 \`拒了\`）。
+  > 
+  > 夹具解释器改走 PATH 裸名 \`node\`：buildEnv 把宿主 PATH 原样带给子进程，
+  > CI 与本机都能解析到；这也与生产命令「解释器 + 脚本」的文法一致（浏览器套件
+  > lab\_run\_test.mjs 本来就写 \`node check.mjs\`）。仅动测试夹具，不改 lab 运行语义。
+
+- fix(推送通道): connection 缺失时裸 SSE 路由只放行本机来源（\#361） ([16579b2](https://github.com/Miaotofu01/Study-Mate/commit/16579b2e70e14a1ead83c2fb41bc6356bbba9461))
+
+  > connection 拿不到时裸路由原来直接 writeHead(200) 建流：requestRejection
+  > 恒为 undefined，鉴权随 connection 一起缺省。改成本机来源判据兜底
+  > （Host 回环权威 + Origin 与 Host 同权威 + peer 回环），非本机来源
+  > 403 且不注册订阅者；有 requestRejection 时拒码原样透出，新判据不
+  > 经过该分支。判据收成 channel.ts 里的纯函数 localSourceRejection，
+  > 单一出处；index.ts 里那句「认证判不了」的警告改成如实说法。
+  > 
+  > L0 套件 test\_watch\_sse\_auth.mjs 覆盖：requestRejection 透出、本机
+  > 放行三种 Host、外部来源拒绝（不建流不注册）、Origin/Host 不一致
+  > 拒绝、connection 在时不走本机判据。npm test 全过。
+  > 
+  > 真宿主未验证：本修复用 L0 请求模拟，缺真 DSH 宿主环境复现。
+
+- Merge pull request \#352 from Miaotofu01/fix/351-path-boundary ([f281cbf](https://github.com/Miaotofu01/Study-Mate/commit/f281cbf78eb36ca769fee0d407ddc59aee9ffc9d))
+
+  > fix(路径): Host 取址统一接 isWithin / isWithinReal 双闸，读写同判据
+
+- fix(渲染): 题型推断对齐 core 旧题库口径（字段存在性 + 冲突 null + 未知呈现） ([634793f](https://github.com/Miaotofu01/Study-Mate/commit/634793f8aa0288ca93d5b72a9d03696591918f64))
+
+  > 复裁后的窄修复（\#362）：原报告「criteria 排在预测/交付物之前导致顺序漂移」不成立——
+  > 课件内容格式.md:331-334 与 rules.ts:309-328 写明旧题库省 kind 时只按
+  > opts/ans ↔ 客观题、answer/criteria ↔ 开放题 推断；预测验证/交付物必须显式写 kind，
+  > 不参与 kind-less 推断。
+  > 
+  > 三条真实分歧各自修法：
+  > 1. 判据：客户端原来认 typeof ans === 'number' / Array.isArray(opts)、
+  >    typeof answer/criteria === 'string'，改为与 core 同口径——只看字段是否存在
+  >    （Object.hasOwn），不看值类型。
+  > 2. 冲突：两组旧字段同时出现时 core 返回 null 不猜，客户端原来取第一命中判客观题；改为 null。
+  > 3. 未知返回与呈现：推断不出由 '' 改为 null；SubjectiveBody 对 null/未知题型安全降级——
+  >    不给参考答案块、不出空展开按钮、提示语如实写「题型认不出来」，缺字段不炸。
+  > 
+  > 不改 core、不改规范、不给预测/交付物加 kind-less 推断。阅读端零构建、逐字发货，运行期
+  > 引不到 core TS，本 PR 不是收敛成 single source：阅读端镜像与权威逐字同构，两端一致性由
+  > scripts/tests/test\_client\_question\_kind.mjs 逐条对账钉住。
+  > 
+  > 行为变化：{预测:'p'} 这种没写 kind 的题，原来被客户端猜成预测验证，现在落到未知题型
+  > （无参考块）——这是对齐规范的预期变化。
+  > 
+  > Fixes \#362
+
+- fix(路由): 三处未预期 500 改固定文案，原始 error.message 只进服务端日志（CR-T2-005） ([97c1f22](https://github.com/Miaotofu01/Study-Mate/commit/97c1f22bb9099cb4144aecac52c82ed8ffb2150d))
+
+  > attempts / annotations / ask 三条路由的 catch 原先把未预期异常的
+  > error.message 原样塞进 500 信封；像 vault.ts 那种「读不了 &lt;绝对路径&gt;：
+  > &lt;OS 错误&gt;」的消息一旦经此路径出去，浏览器侧就能看到本机目录结构。
+  > 
+  > - attempts-route / annotations-route：500 internal 回固定文案，原始
+  >   错误对象走 console.warn 进服务端日志；
+  > - ask/session 路由 catch：保持 session-create-failed 码与
+  >   { available: true } 形状，只把回执文案换成固定句；
+  > - 三处各补一条 Proxy 抛错回归：断言 500 / 码 / 固定文案且不含本机路径，
+  >   warn 参数里仍带原始诊断。
+  > 
+  > openAskSession 内部 preset-unavailable 与 session-create-failed
+  > （errorView）两处预期失败视图不动；数据层回执文案与状态码不动。
+  > 
+  > Fixes \#367
+
+- fix(host): guard 字段路径同认反斜杠分段，并拒绝绝对路径与 .. 段（CR-T2-003） ([4c90e10](https://github.com/Miaotofu01/Study-Mate/commit/4c90e1053cd7c5c132142b22412fdc23791bbc3d))
+
+  > matchesPattern 之前只把 \`/\` 当分段符，反斜杠被当成普通文件名字符，
+  > \`lessons/..\\evil.md\` 这类带反斜杠的穿越段能被 \`\*\` 整段吃掉。
+  > 
+  > - 模式段与路径段都按 \`/\[\\\\/\]/\` 切分；\`\*\` 映射为 \`\[^/\\\\\]\*\`，不跨 \`/\` 也不跨 \`\\\`。
+  > - createAccess.write 在模式匹配之前加一道域内相对路径闸：拒绝空串、
+  >   \`/\` 或 \`\\\` 开头（含 UNC \`\\\\server\\share\`）、\`^\[A-Za-z\]:\` 盘符、任一段为 \`..\`；
+  >   抛既有 DomainViolationError，target 照旧带原路径。
+  > - \`\*\*\` 仍是显式跨层声明，可匹配反斜杠分段；\`..\` 段在 write 这道闸被拒。
+  > 
+  > 现状不可达：两个改写工具都没把用户原始串拼进写字段（rewrite.ts 用
+  > path.basename 取值后再拼，写路径由域规则生成），没有运行期 PoC，属静态可证；
+  > 本修复是给未来工具复用补缝。
+  > 
+  > Refs \#366
+
+- refactor(notes/渲染): 删除遗留编辑器与 isOpen 死代码，合并重复 CSS 注释（CR-T3-004 / T4-008 / T4-009） ([656950d](https://github.com/Miaotofu01/Study-Mate/commit/656950d912a71c908299db1bd2336d0aac2026fb))
+
+  > - CR-T3-004：client/notes/MarkdownEditor.jsx 已不在生产路径——client/ 内无任何
+  >   import，构建入口只经 host/client-entry.jsx，dist 产物检索不到该标识。删除组件本体，
+  >   并清掉 test\_notes\_editor\_gutter.mjs 中专读该组件源码的 1 条用例（9 条断言）；
+  >   套件其余 16 条测 editor-gutter.js 纯函数的用例全部保留。
+  > - CR-T4-008：删除 lib/client.js 中定义后全文件无引用的 isOpen 箭头函数。questionKind
+  >   仍被阅读端题型渲染分支使用，予以保留；SubjectiveBody 的 open 属性与
+  >   \`kind === '客观题'\` 判定未动。
+  > - CR-T4-009：合并 lib/client.js 中两段逐字重复的插件页样式注释，保留 \`.smd-\` 前缀
+  >   边界说明与 dsh-ops 规则清单；未改任何 CSS 视觉值。
+  > 
+  > 不改可观察行为。Fixes \#371
+
+- test(门禁): 去掉重复登记并补纯脚本套件零注册断言（CR-T6-005 / T6-009） ([4fb4212](https://github.com/Miaotofu01/Study-Mate/commit/4fb4212b12bd093c3f2c8c487d75500eeca78568))
+
+  > - CR-T6-005：--browser 组内 browser/notes\_performance\_test.mjs 被登记两次。
+  >   后一条注释称「checks 侧此前漏登，此处补上」，复裁确认该前提不成立——
+  >   先登记的条目已覆盖同一文件；两处同组、同角色、同文件，数组里重复只会让
+  >   套件在 --browser 组跑两遍，不承担顺序或分组作用。删除后一条（注释 + 条目），
+  >   保留原登记，同组其它条目未动。
+  > - CR-T6-009：存活检查先按源码是否注册 node:test 区分 node-test / 纯脚本。
+  >   纯脚本不再一刀切跳过零注册判定，放宽到「有可验证执行信号」：退出码 0/3
+  >   之外，剥掉 runner 噪声后本体须有副作用输出，没有信号即判红。
+  >   三态反证并入 selfCheckGate：合法纯脚本放行、真空跑但有信号放行、
+  >   未注册/未执行判红；node:test 既有判据（fail 0、tests ≥ 1）原样保留。
+
+- fix(数据/契约): 课件编号词边界、任务 id 字符集与根布局 viewport 校验（CR-T1-007 / T2-006 / T3-005） ([3a05bbb](https://github.com/Miaotofu01/Study-Mate/commit/3a05bbbe71c284bfccd79bd57f5a0f1e3d273549))
+
+  > - CR-T1-007：课件文件名按「&lt;四位编号&gt;-&lt;节点id&gt;」整段相等匹配，不再做后缀包含；
+  >   兄弟节点 b-a 的课件不再被节点 a 的后缀 -a 误命中。多命中仍按文件名排序取首。
+  > - CR-T2-006：任务 id 按 \`&lt;前缀&gt;-&lt;序号&gt;\` 字符集校验（前缀小写字母开头、仅小写字母/
+  >   数字/连字符，序号纯数字），拼接后再过一次任务目录包含判据；非法 id 在落盘栅栏拒绝，
+  >   盘上形状不符的记录收进 problems 跳过。服务侧生成链不变。
+  > - CR-T3-005：根布局视口与目录视口复用同一套闭口校验（写入/校验入口显式拒绝非法字段、
+  >   额外键与越界值）；读盘路径保留旧制品坏视口回落 0/0/1 的兼容口径，不因收紧而炸库。
+  > 
+  > Fixes \#373
+
+- docs(技能与模板): 清理退役工具名与常量指针漂移（CR-T1-009 / T7-004~008） ([1bc9660](https://github.com/Miaotofu01/Study-Mate/commit/1bc9660bbae896922b11b789fb02e3603ecc1775))
+
+  > 六条纯文档 / 元信息漂移，不改任何行为、不动代码常量与 schema 字段约束：
+  > 
+  > - 使用说明：预测验证判分轨由「学生自评」更正为「Host 半代跑」，对齐
+  >   rules.ts 的 QUESTION\_RULES。
+  > - Antigravity 插件 README：产物清单对齐实际拷贝（agents/skills/
+  >   templates/schemas/rules），去掉不存在的 scripts/ 引擎条目与已退役的
+  >   Sayo UI / KaTeX 模板表述。
+  > - assessment schema：删掉指向已移除的 record-keeping「评估记录」小节
+  >   的悬空引用（description 不参与校验，旧盘数据不依赖该文本）。
+  > - layered-practice：词表 / 服务层 / 判分轨的权威指针由 QUESTION\_KIND\_SHAPES
+  >   改指 QUESTION\_RULES；SHAPES 只负责显式 kind 的必备字段形状。
+  > 
+  > T7-005（openai 插件 Python 声明）与 T7-008（RESOURCES 工具名）经复裁
+  > 不成立，未纳入，详见 PR 正文。
+
+- feat(阅读端): 题答完后显示「题已答完」，但不写回进度 ([bda61f6](https://github.com/Miaotofu01/Study-Mate/commit/bda61f691c8e068e9b09f873f3844d63541a2f9c))
+
+  > 阅读端此前只能显示「作答 n/m」；学生把一课 6 道题全答对，界面仍然看不出
+  > 「这课的题做完了」，也不会提示他去找总控更新状态。现在宿主按题库与作答数据
+  > 算一份当场读数（解题数、答对数、是否每锚点都答对过），阅读端据此在顶栏加
+  > 「题已答完」chip；节点还没开始时，课头「本节目标」后再提示一句「去跟总控说
+  > 这一课学完了」。
+  > 
+  > 进度三档仍只由总控按证据推：这份读数不写 progress.yaml、不改 attempts 回执，
+  > 也不出现「已学完」这类置位词（写入边界见 ADR-0010）。旧 payload 没有
+  > attempts.coverage 时，顶栏退回原来的前缀数法。
+  > 
+  > - lib/core/coverage.ts：题 id 与阅读端 attemptQuestionId 逐字对齐，只看
+  >   「上次结果.对 === true」，题库里已不存在的旧键不算
+  > - lib/library.ts：把覆盖度塞进 node.attempts.coverage（payload 顶层键不动）
+  > - lib/client.js：顶栏 chip（虚线/信息色，title 写明细）与课头提示条；新 CSS
+  >   只加 .smb-chip--done 与 .smb-note--info
+  > - 技能只增行：learning-system 说明「题已答完」不改状态上限；record-keeping
+  >   新增「作答完成度不算进度」
+  > - 文档：目标态规格 §5.3、阅读端呈现 §一 各加一条判据
+  > - 测试：test\_core\_coverage（12）、test\_client\_coverage\_chip（5）、payload
+  >   套件补 2 例（progress.yaml 逐字节不变）、浏览器套件补 attempts-coverage-chip
+  > 
+  > Refs \#350
+
+- feat(导出): React 随包发，装好就能导出离线页面 ([7f93994](https://github.com/Miaotofu01/Study-Mate/commit/7f939949a94f2b36aa94e4db6dfab66f85f750f9))
+
+  > 导出的离线页面跑的是阅读端本体（一个 React 组件），产物必须自带一份能跑的 React。
+  > 以前是导出时在这台机器上找一份：全局 npm、NODE\_PATH、宿主 profile 挨个试，一台只装了
+  > StudyMate 的机器一条候选都命中不了，直接报 \[EXPORT\_REACT\_MISSING\]（\#350）。Windows 上
+  > 更糟：npm 的真身是 npm.cmd，裸 spawnSync('npm') 必然 ENOENT，而错误被吞成「没装」。
+  > 
+  > - lib/export/react-dist/\*\*：React 19.3.1 的四份 production 构建 + MIT 许可，随包发
+  >   （与 lib/katex 同一条先例，约 660KB）；
+  > - lib/export/react.ts：候选顺序里加「随包」，排在显式配置之后；候选带上失败原因，
+  >   ReactMissingError.tried 逐条说清缺什么；npm root -g 在 Windows 上回退 npm.cmd；
+  > - 产物清单的 third\_party.upstream 改由解析器给包内相对路径——随包路径里没有
+  >   node\_modules，照旧切法会把机器的绝对路径写进清单；
+  > - 许可随副本走（vendor/LICENSE.react）；工具入口先解析 React，缺件当场说清，不再等
+  >   任务起了才报「任务失败」；
+  > - 文档里的「导出要一份 React」统一改成「开箱即用，想换一份时设 STUDYMATE\_REACT\_DIR」。
+  > 
+  > Refs \#350
+
+- fix(宿主): 兼容 DSH 0.3 的事件路由与运行时探针 ([72b25f7](https://github.com/Miaotofu01/Study-Mate/commit/72b25f7dd1edbbdb61b6044c5e0cd99b832bed4b))
+
+  > 0.3 删掉了 connection 的 \`requestRejection\`，改为 \`admit()\` + WebRoute 的
+  > \`auth\` 字段（默认 required）；也删掉了独立的 \`dsh-tool-executor-native\`
+  > 和 \`tools.schemas()\`，登录 URL 只由启动打印给出。旧代码在 0.3 上：
+  > \`/plugins/studymate/events\` 完全不挂（浏览器退回 /api 兼容流）、批量工具
+  > dispatch 报 ToolBatchExecutionError、运行时探针拿不到认证 URL。
+  > 
+  > - 推送：连接只有 \`admit\` 时注册 \`auth: 'required'\`，由宿主按 Peer 判；
+  >   有 \`requestRejection\` 的 0.2 仍由我们自己判，两条路向后兼容。
+  > - 运行时套件：模型侧投影改用 \`projectToolSchema\`；批量 dispatch 按
+  >   \`dsh-tools\` 版本判断；登录 URL 在启动前截 \`console.log\`，兼容旧接口。
+  > - 契约套件：0.3 的宿主校验器在 \`dsh-tools/lib/index.js\`，找不到旧路径时回退。
+  > 
+  > 0.2.2-rc.5 与 0.3.0-rc.1 上 \`test:dsh\` 均 6/6。
+
+- fix(阅读端): 答疑面板与笔记桥的会话正文兼容 DSH 0.3 (\#380) ([8cc7a6a](https://github.com/Miaotofu01/Study-Mate/commit/8cc7a6ac1924d207f6953409c34a48c86be7fc57))
+
+  > DSH 从 0.2.3-alpha.1 起按 facet 门控 Conversation 组装：自持的 session
+  > reference 若不在 \`sessions.retain\` 里请求 \`facets: { conversation: true }\`，
+  > 正文会静默为空，只剩输入框与会话选择器。0.3 起 \`conversation.content\` 的
+  > \`onWorkspaceSelected\` 又变成必填，官方嵌入用法是把 \`uiWorkspace.openWorkspace\`
+  > 原样转过去。
+  > 
+  > 本仓库有两个入口会自己 retain 会话再交给 \`SessionProvider\` 渲染：
+  > 
+  > - \`lib/client.js\` 的案例阅读端答疑面板；
+  > - \`client/notes/host/bridge.jsx\` 的无界笔记宿主桥。
+  > 
+  > 两处都补上 facet 与工作区选择，并把 \`uiWorkspace\` 加进客户端 inject 和
+  > \`dsh.client.inject\`；缺服务时如实拒绝，不让面板假装可用。契约套件读宿主
+  > contract 声明，同时守两个入口，官方 ui-subagent 的调用块也逐字段对照。
+  > 
+  > 本地验证：\`npm test\` 全绿；Chromium 下 \`ask\_quote\_test.mjs\` 全过（含 facet、
+  > onWorkspaceSelected 真实转发）；\`test:dsh-contract\` 对 0.3.0-rc.1 的两条
+  > \#380 检查通过。
+
+- fix(发布): 建 Release 不再预占 Latest，补全丢响应对账（\#345 复核意见） ([124aa2a](https://github.com/Miaotofu01/Study-Mate/commit/124aa2a6c16efd8ca8159e271b0d2bbbc4558c80))
+
+  > - POST /releases 的 make\_latest 由 'legacy' 改为 'false'：创建当下不再按时间/semver
+  >   预占 Latest，Latest 只由 ZIP 校验通过后的 ensureReleaseLatest 设置，半成品 Release
+  >   不会带着 Latest 暴露在外（同步改 release.test.mjs 的断言）；
+  > - ensureGithubRelease 回读按 tag 再抛错时不盖掉建 Release 的原始错误，报错同时保留两者；
+  > - ensureReleaseLatest 的 PATCH 丢响应时按 /releases/latest 回读对账，确认已指向本次
+  >   版本则视为成功，否则抛原错误；回读本身失败同样保留原始错误；
+  > - 补测：仓库尚无 latest（返回 null）、PATCH 丢响应已生效、PATCH 丢响应未生效、
+  >   PATCH 回读失败、创建回读失败、publish() 先上传 ZIP 再设 Latest 的编排顺序；
+  > - docs/使用/releasing.md 同步措辞（请求报错含超时/断连，不预占 Latest，PATCH 回读对账）。
+
+- Merge pull request \#357 from Miaotofu01/fix/354-render-inject ([93c9381](https://github.com/Miaotofu01/Study-Mate/commit/93c93815600022a5e380b93fdbf67eeca03f2573))
+
+  > fix(渲染): 链接 scheme 白名单 + SVG innerHTML 清洗（CR-T4-001 / CR-T4-002）
+
+- Merge pull request \#358 from Miaotofu01/fix/355-atomic-write ([f8a672e](https://github.com/Miaotofu01/Study-Mate/commit/f8a672e00ce340e55d0338a963a64b3c09508e40))
+
+  > fix(数据): attempts/annotations/reference 写盘改原子替换（CR-T1-001）
+
+- Merge pull request \#359 from Miaotofu01/fix/356-reach-egress ([06b71bf](https://github.com/Miaotofu01/Study-Mate/commit/06b71bf25a677661aa5e32f4a87b4f7a510bb63c))
+
+  > fix(reach): 出站目标接上地址段判据，解析后 IP 再校验一次（CR-T5-002）
+
+- Merge pull request \#360 from Miaotofu01/fix/353-lab-argv ([2db5f88](https://github.com/Miaotofu01/Study-Mate/commit/2db5f8823e73ff50fedb71de659dca71df1c7ac8))
+
+  > fix(lab): 程序名 argv\[0\] 接入工作区边界判据，树外可执行一律拒（CR-T5-001）
+
+- Merge pull request \#365 from Miaotofu01/fix/362-qkind-align ([cd35c4b](https://github.com/Miaotofu01/Study-Mate/commit/cd35c4b387c76a60366a1f268bbf42e25bfb0da9))
+
+  > fix(渲染): 题型推断对齐 core 旧题库口径（字段存在性 + 冲突 null + 未知呈现）
+
+- Merge pull request \#368 from Miaotofu01/fix/367-err-redact ([d8dbe61](https://github.com/Miaotofu01/Study-Mate/commit/d8dbe61e588ad268c69e0c66e5e819b670194f0b))
+
+  > fix(路由): 三处未预期 500 改固定文案，原始 error.message 只进服务端日志（CR-T2-005）
+
+- Merge pull request \#369 from Miaotofu01/fix/366-guard-sep ([4b1e362](https://github.com/Miaotofu01/Study-Mate/commit/4b1e3627dab2b030967cc8ced58e1d4710962c1a))
+
+  > fix(host): guard 字段路径同认反斜杠分段，并拒绝绝对路径与 .. 段（CR-T2-003）
+
+- Merge pull request \#374 from Miaotofu01/fix/371-dead-code ([3881125](https://github.com/Miaotofu01/Study-Mate/commit/388112546fe34b16911a0d47d3ad0717335bb74e))
+
+  > refactor(notes/渲染): 删除遗留编辑器与 isOpen 死代码，合并重复 CSS 注释（CR-T3-004 / T4-008 / T4-009）
+
+- Merge pull request \#376 from Miaotofu01/fix/373-data-validation ([7b76880](https://github.com/Miaotofu01/Study-Mate/commit/7b76880fdca040aabfac6a8db6b825f5db85cf92))
+
+  > fix(数据/契约): 课件编号词边界、任务 id 字符集与根布局 viewport 校验（CR-T1-007 / T2-006 / T3-005）
+
+- Merge pull request \#377 from Miaotofu01/fix/370-docs-pointers ([7aa8839](https://github.com/Miaotofu01/Study-Mate/commit/7aa8839fd8e028e3e353de16e55ea5241de2e1df))
+
+  > docs(技能与模板): 清理退役工具名与常量指针漂移（CR-T1-009 / T7-004~008）
+
+- Merge pull request \#382 from buguoshixc/feat/dsh-0.3-runtime ([3e31d36](https://github.com/Miaotofu01/Study-Mate/commit/3e31d3647e41a4511cb720aac2cb0eaf1341c754))
+
+  > fix(宿主): 适配 DSH 0.3 的事件路由认证与运行时探针
+
+- Merge pull request \#381 from buguoshixc/fix/issue-380-conversation-facet ([29d3d57](https://github.com/Miaotofu01/Study-Mate/commit/29d3d579e61cb4cc51c80e70e447502f78e8e019))
+
+  > fix(阅读端): 答疑面板与笔记桥补上 conversation facet 与 onWorkspaceSelected（\#380）
+
+- Merge remote-tracking branch 'origin/main' into tmp/pr379-update ([130db3a](https://github.com/Miaotofu01/Study-Mate/commit/130db3aee0b8913f1369e524dca877e92463da31))
+
+  > \# Conflicts:
+  > \#	scripts/release/checks.mjs
+
+- Merge pull request \#379 from buguoshixc/feat/attempt-coverage-visible ([40ea280](https://github.com/Miaotofu01/Study-Mate/commit/40ea2804f87f2ed50b63a6d22324aac0ca9f1f75))
+
+  > feat(阅读端): 题答完后显示「题已答完」，但不写回进度
+
+- Merge pull request \#349 from mia03ther/fix/348-installmodes-migration ([bef5d97](https://github.com/Miaotofu01/Study-Mate/commit/bef5d971c1886a027ee97774450667747081c1b5))
+
+  > fix(安装器): 插件已接管时陈旧的 installModes 不再挡住原生加载（\#348）
+
+- Merge pull request \#345 from Miaotofu01/fix/release-5xx-reconcile ([2d9d1af](https://github.com/Miaotofu01/Study-Mate/commit/2d9d1afa0eb248e22daa48aa80d20321fc713f27))
+
+  > fix(发布): 建 Release 丢响应时按 tag 回读，并校验 latest
+
+- Merge pull request \#378 from buguoshixc/feat/export-react-bundle ([8430624](https://github.com/Miaotofu01/Study-Mate/commit/8430624480f63c6e793dc103e590b015d4397fd7))
+
+  > fix(导出): React 随包发，装好就能导出离线页面
+
+- Merge remote-tracking branch 'origin/main' into tmp/pr334-update ([69c95f4](https://github.com/Miaotofu01/Study-Mate/commit/69c95f462c5cd4f0f1421a6b91c3423d4745a9c7))
+
+  > \# Conflicts:
+  > \#	antigravity/studymate/README.md
+  > \#	bin/antigravity-interaction.mjs
+  > \#	docs/使用/Antigravity.md
+  > \#	docs/使用/安装.md
+
+- Merge pull request \#334 from mowuwuwu/feat/antigravity-sidecar-adaptation ([01fd2dc](https://github.com/Miaotofu01/Study-Mate/commit/01fd2dcbc863382c85c9ad617b266bcd018e7264))
+
+  > feat(Antigravity): 接入原生 Sidecar 学习面板与契约测试
+
+- fix(导出): 随包 React 补齐 react/jsx-runtime，修 \#334 × \#378 的 Sidecar vendor 缺件 ([511156b](https://github.com/Miaotofu01/Study-Mate/commit/511156b5cd57ccb0fc9bfac6b519fc6a8ef3fed8))
+
+  > - lib/export/react-dist 补入 react/cjs/react-jsx-runtime.production.js（19.3.1，与官方包字节一致）；
+  >   react.ts 的 ReactBuildKey / BUILT\_FILES / FILES / ReactSources 增加 reactJsxRuntime，
+  >   随包候选缺第五份时整条跳过并在 tried 里指名；
+  > - bin/antigravity-plugin.mjs 的 writeSidecarVendor 直接取 sources.reactJsxRuntime，不再靠
+  >   dirname(sources.react) 拼路径、缺文件静默跳过；Sidecar main.mjs 的运行时兜底同步改用
+  >   sources.reactJsxRuntime；
+  > - 测试：夹具 fakeReactRoot / flatReactRoot 补第五份；导出套件钉住五份与缺件诊断；
+  >   Sidecar「无 React 404」用例把副本里的随包 react-dist 一并拿掉，才能走到 react-missing 分支。
+
+- Merge pull request \#383 from Miaotofu01/fix/antigravity-react-jsx-vendor ([cc3cafa](https://github.com/Miaotofu01/Study-Mate/commit/cc3cafa60814e0a5e2ed63db9fb987dedff07e2d))
+
+  > fix(导出): 随包 React 补齐 react/jsx-runtime，修 \#334 × \#378 的 Sidecar vendor 缺件
+
+- Merge remote-tracking branch 'origin/main' into tmp/pr363-update ([9c02e92](https://github.com/Miaotofu01/Study-Mate/commit/9c02e927feb75226341b4ae6696c76a2a2b41fa4))
+
+  > \# Conflicts:
+  > \#	lib/watch/channel.ts
+
+- Merge pull request \#363 from mia03ther/fix/361-sse-auth ([a6db1a5](https://github.com/Miaotofu01/Study-Mate/commit/a6db1a5a082d5985bd2f6b3287ec3d6719573f13))
+
+  > fix(推送通道): connection 缺失时裸 SSE 路由只放行本机来源（\#361）
+
+- Merge remote-tracking branch 'origin/main' into tmp/pr375-update ([80e3cd8](https://github.com/Miaotofu01/Study-Mate/commit/80e3cd8a1e192be6e4f688b4f9c09df4777efc66))
+- Merge pull request \#375 from Miaotofu01/fix/372-test-gates ([aa09635](https://github.com/Miaotofu01/Study-Mate/commit/aa096356c6cba39c1371c4fcdf65f6c39900b3f9))
+
+  > test(门禁): 去掉重复登记并补纯脚本套件零注册断言（CR-T6-005 / T6-009）
+
+- Merge pull request \#384 from Miaotofu01/fix/release-latest-after-asset ([541d480](https://github.com/Miaotofu01/Study-Mate/commit/541d480d359f2a33fd176f6ad6667f5bc1869b4f))
+
+  > fix(发布): 建 Release 不再预占 Latest，补全丢响应对账（\#345 复核意见）
+
+- style(检查): 补回合并时丢掉的注释缩进 ([a548b93](https://github.com/Miaotofu01/Study-Mate/commit/a548b931fd6e9040cffd2882bdb377e4620a4866))
+- feat(发布): Release 说明按类型分组 PR，正文不再复读提交清单 ([ae6ded3](https://github.com/Miaotofu01/Study-Mate/commit/ae6ded304550d986cf966b629c37c9ad28dd9c5d))
+
+  > v2.1.0 的 Release 正文 92KB：51 条 PR 和 135 条提交各列一遍，fix 里混着
+  > test/docs，还带着 fix(渲染器): 前缀，读起来像流水账。
+  > 
+  > Release 正文只放用户视角的摘要：去掉「所有提交」一节（完整提交与正文留在
+  > CHANGELOG，正文给出完整更新记录与完整比较入口）；PR 按 feat/perf、fix、
+  > 其他、docs/test/chore/refactor/ci 分组排序，组内按 scope 分子标题，去掉
+  > type(scope): 前缀，保留破坏性 ! 标记与 PR 链接；CHANGELOG 仍保留全量，
+  > PR 部分同样分组。超长时先丢「维护与内部」，再退到只有版本号与链接。
+  > 
+  > 对已生成的正文重复处理结果不变，重跑不会叠页脚或安装说明。
+  > 
+  > Refs \#385
+
+- Merge pull request \#386 from Miaotofu01/fix/385-release-notes-grouping ([6b5428f](https://github.com/Miaotofu01/Study-Mate/commit/6b5428f25c434721f0ef0c0b105573f140fc4c01))
+
+  > feat(发布): Release 说明按类型分组 PR，正文不再复读提交清单
+
+- test(测试): 修复 DSH 按需套件在 DSH 0.3 与 npm 12 上的失效 ([24f69db](https://github.com/Miaotofu01/Study-Mate/commit/24f69dbc6b29382548be98c10bdc8d54a9e99547))
+
+  > test:dsh-cli 在 DSH 0.3.0-rc.3 + npm 12.2.3 上 3 条里 2 条失败，test:dsh-contract
+  > 在 0.3 上有一条永久跳过：
+  > 
+  > - 探针调用 \`registry.livePresetMounts\`（0.2.1 起注册表不再导出），新宿主改读
+  >   \`ctx.agentPresets.compositionInventory()\`，与 test\_dsh\_runtime 同口径；
+  > - \`npm pack --json\` 仍按数组取 \`\[0\].filename\`，改用 release.mjs 的 packEntry，
+  >   两种形状都认（\#250）；
+  > - \#70 之后 native 引擎就是 profile 里的安装包，不再拷 \`~/.dsh/studymate/engine/\`；
+  >   版本改为从 studymate-config.yaml 的 root 读 package.json（standalone 指 engine，
+  >   native 指安装包）；
+  > - DSH 0.3 的 npm 包不随附 \`dsh-webhook\`，契约检查退回 \`dsh-agent/lib/types/index.d.ts\`
+  >   的 \`CreateAgentOptions\` 接口块，四个字段照查，不再整条跳过。
+  > 
+  > 验证：test:dsh-cli 3/3（0.3.0-rc.3 与 0.3.0-rc.2 + npm 12.2.3）；test:dsh-contract
+  > 7/7（rc.2、rc.3）；npm test 退出码 0。
+  > 
+  > Refs \#387
+
+- Merge pull request \#388 from Miaotofu01/fix/387-dsh-optin-tests ([53950c3](https://github.com/Miaotofu01/Study-Mate/commit/53950c356a6e6f73c53baa51f5b1a7052c04b67d))
+
+  > test(测试): 修复 DSH 按需套件在 DSH 0.3 与 npm 12 上的失效
+
+
+[完整比较](https://github.com/Miaotofu01/Study-Mate/compare/v2.1.0...v2.2.0)
+<!-- /studymate-release:v2.2.0 -->
+
 <!-- studymate-release:v2.1.0 -->
 ## [2.1.0](https://github.com/Miaotofu01/Study-Mate/releases/tag/v2.1.0) - 2026-11-25
 
