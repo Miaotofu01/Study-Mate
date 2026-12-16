@@ -138,6 +138,8 @@ export interface ConnectionLike {
     fetch: (request: Request) => Promise<Response> | Response;
   }): () => Promise<void> | void };
   requestRejection?: (request: unknown) => number | undefined;
+  /** 0.3 起用 admit 取代 requestRejection；路由认证交给宿主（注册时声明 `auth: 'required'`）。 */
+  admit?: (request: unknown) => unknown;
 }
 
 /** 注册路 A。返回 disposer；`register` 抛异常时**不**吞掉（调用方决定是否退到路 B）。 */
@@ -166,21 +168,30 @@ export function registerStreamRoute(
 /* ── 路 B：`ctx.webServer.register` 的裸 node 处理器 ─────────────────────── */
 
 export function registerWebRoute(
-  webServer: { register(route: { kind: 'exact'; path: string; handler: (req: IncomingMessage, res: ServerResponse) => void }): () => void },
+  webServer: { register(route: {
+    kind: 'exact'; path: string;
+    handler: (req: IncomingMessage, res: ServerResponse) => void;
+    auth?: 'required';
+  }): () => void },
   channel: PushChannel,
   connection: ConnectionLike | undefined,
   path = FALLBACK_EVENTS_PATH,
 ): () => void {
+  // 0.3 的 WebRoute 有 auth 字段（默认 required），宿主按 Peer 判；0.2 没有，只能自己判。
+  const hostAuthenticates = typeof connection?.requestRejection !== 'function'
+    && typeof connection?.admit === 'function';
   return webServer.register({
     kind: 'exact',
     path,
+    ...(hostAuthenticates ? { auth: 'required' as const } : {}),
     handler: (req, res) => {
       if (req.method !== 'GET') {
         res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8' });
         res.end('method not allowed');
         return;
       }
-      // 这条路不在 /api 围栏里（§6.5 的原话）：认证自己判
+      // 这条路不在 /api 围栏里（§6.5 的原话）：旧宿主没有路由级认证，自己判；
+      // 0.3 由宿主按上面声明的 auth 判，这里只在旧接口存在时手判。
       const rejection = typeof connection?.requestRejection === 'function' ? connection.requestRejection(req) : undefined;
       if (rejection !== undefined) { res.writeHead(rejection); res.end(); return; }
       res.writeHead(200, {

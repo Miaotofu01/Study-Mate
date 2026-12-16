@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { IdempotencyLedger, checkOperationId, fingerprintOf, OPERATION_ID_MAX } from './core/fence.ts';
+import { atomicPublishSync } from './atomic-write.ts';
 import { errorBody } from './route-envelope.ts';
 import type { RouteErrorEnvelope } from './route-envelope.ts';
 
@@ -188,6 +189,10 @@ function isValidNodeId(node: unknown): node is string {
 /**
  * 课件的编号前缀（`<NNNN>`，四位数字）。课件文件名是 `<NNNN>-<节点id>.md`，作答数据与它
  * **同名不同后缀**，所以编号只能从课件文件名上取——节点 id 里没有编号，凭空造一个就会错位。
+ *
+ * 匹配按「`<四位编号>-<节点id>` 整段相等」走，不做后缀包含：否则兄弟节点 `b-a` 的课件会
+ * 被节点 `a` 的后缀 `-a` 误命中（`0001-b-a.md` 顶掉本该匹配的 `0002-a.md`）。多命中时仍
+ * 按文件名排序取第一个——这里只修误配，不改多命中的选择口径。
  */
 function lessonNumberOf(lessonsDir: string, nodeId: string): string | null {
   let entries;
@@ -197,7 +202,13 @@ function lessonNumberOf(lessonsDir: string, nodeId: string): string | null {
     return null;
   }
   const names = entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.md') && entry.name.slice(0, -3).endsWith('-' + nodeId))
+    .filter((entry) => {
+      if (!entry.isFile() || !entry.name.endsWith('.md')) return false;
+      const stem = entry.name.slice(0, -3);
+      const dash = stem.indexOf('-');
+      if (dash <= 0) return false;
+      return /^\d{4}$/.test(stem.slice(0, dash)) && stem.slice(dash + 1) === nodeId;
+    })
     .map((entry) => entry.name)
     .sort();
   const first = names[0];
@@ -598,7 +609,8 @@ export function writeAttempts({ workspace, subject, node, questions, expectedVer
   }
   const file = path.join(dir, attemptsFileName(number, node));
   try {
-    fs.writeFileSync(file, body, 'utf8');
+    // 原子发布：同目录临时文件 → fsync → rename 覆盖；中断/失败时旧文件原样保留、临时件被清理。
+    atomicPublishSync(file, body);
   } catch (error) {
     return refusal(500, 'write-failed', `写不了 ${path.basename(file)}：${error instanceof Error ? error.message : String(error)}`);
   }
