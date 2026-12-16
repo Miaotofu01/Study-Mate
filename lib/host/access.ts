@@ -31,7 +31,7 @@ export interface Declaration {
   /**
    * 允许写的域 → 字段路径模式。
    *
-   * 路径用 `/` 分段；段内的 `*` 匹配任意字符（不跨 `/`），独占一段的 `**` 匹配任意多段。
+   * 路径按 `/` 与 `\` 分段；段内的 `*` 匹配任意字符（不跨 `/` 也不跨 `\`），独占一段的 `**` 匹配任意多段。
    * 写文档字段时惯例是 `<域内文件路径>#<字段路径>`，例如
    * `lessons/0003-cpp.io.md#empty_reason`；纯文件动作（改名）就写文件名。
    */
@@ -71,20 +71,60 @@ export class DomainViolationError extends Error {
   }
 }
 
+/**
+ * 路径越界：target 归一化后不在学习工作区根之内（文本判据或真身判据任一不过），或是
+ * Windows 上落不了盘 / 会被误读的名字（ADS 流名、保留设备名）。
+ *
+ * 为什么放在 `access.ts`：与 `DomainViolationError` 同属「域边界错误」这一处——工具能碰
+ * 哪些学习数据的两类越权（跨域 / 跨目录）收在同一个文件，域规则表见
+ * `scripts/tests/test_architecture_boundaries.mjs`。
+ *
+ * 为什么不复用 `DomainViolationError`：后者的构造要求 tool / action / domain / declared
+ * 上下文，而这道闸在 vault 层（`resolveTarget`）取址时就炸，那里拿不到工具声明；复用会
+ * 逼着 vault 反向认识工具域，边界反而糊掉。
+ *
+ * 消息首段带 `[PATH_VIOLATION]` 前缀：与 `[DOMAIN_VIOLATION]` 同一条机读约定——宿主只
+ * 提取结构化 `code`，本插件零依赖、拿不到 HarnessError，分类写进消息首段，模型与测试按前缀
+ * 路由。消息里只出现 basename 与一句可照做的话：**绝不带树外绝对路径，也不带工作区绝对
+ * 路径**（那两样回给模型就是把目录结构外泄）。
+ */
+export class PathViolationError extends Error {
+  readonly code = 'PATH_VIOLATION';
+  readonly basename: string;
+
+  constructor(detail: { basename: string; why: string }) {
+    super(`[PATH_VIOLATION] 路径「${detail.basename}」越界：${detail.why}`
+      + '；目标必须落在学习工作区目录之内，请改用工作区内的相对路径。');
+    this.name = 'PathViolationError';
+    this.basename = detail.basename;
+  }
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function segmentPattern(segment: string): RegExp {
-  // 一个模式段里的 `*` 不跨 `/`：`lessons/*#empty_reason` 能匹配
+  // 一个模式段里的 `*` 不跨 `/` 也不跨 `\`：`lessons/*#empty_reason` 能匹配
   // `lessons/0003-cpp.io.md#empty_reason`，但匹配不到多一层目录的文件。
-  return new RegExp(`^${segment.split('*').map(escapeRegExp).join('[^/]*')}$`);
+  return new RegExp(`^${segment.split('*').map(escapeRegExp).join('[^/\\\\]*')}$`);
+}
+
+/**
+ * 写字段路径必须是域内相对路径：非空、不以 `/` 或 `\` 开头（含 UNC `\\server\share`）、
+ * 不带 `盘符:`、任一段都不是 `..`。在模式匹配之前先过这道闸——绝对路径即使能匹配 `**` 也先被拒。
+ */
+function isDomainRelativePath(path: string): boolean {
+  if (path === '') return false;
+  if (path.startsWith('/') || path.startsWith('\\')) return false;
+  if (/^[A-Za-z]:/.test(path)) return false;
+  return !path.split(/[\\/]/).includes('..');
 }
 
 /** 字段路径模式匹配。`**` 独占一段时才当通配（`*` 单独一段只吃一段）。 */
 export function matchesPattern(pattern: string, path: string): boolean {
-  const patternSegments = pattern.split('/');
-  const pathSegments = path.split('/');
+  const patternSegments = pattern.split(/[\\/]/);
+  const pathSegments = path.split(/[\\/]/);
   const walk = (i: number, j: number): boolean => {
     if (i === patternSegments.length) return j === pathSegments.length;
     const segment = patternSegments[i];
@@ -181,6 +221,14 @@ export function createAccess(
         throw new DomainViolationError({
           tool, action: 'write', domain, target: path, declared: Object.keys(writes),
           why: '这个域不在工具声明的写域里',
+        });
+      }
+      // 域内相对路径闸先于模式匹配：绝对路径、UNC、盘符、带 `..` 段的目标一律拒绝，
+      // 不进到下面的模式比对（这类路径不是「字段名」，是域外取址）。
+      if (!isDomainRelativePath(path)) {
+        throw new DomainViolationError({
+          tool, action: 'write', domain, target: path, declared: patterns,
+          why: '字段路径必须是域内相对路径，不能是绝对路径，也不能含 `..` 段',
         });
       }
       if (!patterns.some((pattern) => matchesPattern(pattern, path))) {

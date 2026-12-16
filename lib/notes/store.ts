@@ -907,7 +907,8 @@ function parseLayoutStrict(bytes: Buffer): Record<string, unknown> {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw Object.assign(new Error('layout.json 必须是 JSON 对象。'), { code: 'file-shape-unknown' });
   }
-  const check = checkLayout(parsed);
+  // 读侧对旧制品的坏视口字段回落默认 0/0/1（兼容口径）；写入入口在 writeNotesLayout 走严格校验。
+  const check = checkLayout(parsed, { legacyTolerantViewport: true });
   if (!check.ok) throw Object.assign(new Error(`布局文件已损坏：${check.message}`), { code: 'file-shape-unknown' });
   return check.value as Record<string, unknown>;
 }

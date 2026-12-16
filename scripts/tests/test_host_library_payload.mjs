@@ -273,6 +273,75 @@ test('课件正文整段内联进 payload，页面不必再回主机取第二次
   assert.equal(函数.number, '2');
 });
 
+test('#350 作答完成度随 payload 给出（只数 resolved 锚点的题、忽略旧键），并且 progress.yaml 一个字不动', () => {
+  const files = minimalSubject();
+  // 节点 id 要能落进文件名（ASCII），attempts 的文件名与课件同名不同后缀，编号取四位
+  files['curriculum.yaml'] = files['curriculum.yaml']
+    .replace('id: 变量', 'id: vars')
+    .replace('prerequisites: [变量]', 'prerequisites: [vars]');
+  files['progress.yaml'] = files['progress.yaml'].replace('  变量:', '  vars:');
+  files['lessons/0001-vars.md'] = files['lessons/1-变量.md'];
+  files['lessons/0001-vars.quiz.json'] = { 精确命中: [{ q: '一', answer: '甲' }, { q: '二', answer: '乙' }] };
+  delete files['lessons/1-变量.md'];
+  delete files['lessons/1-变量.quiz.json'];
+  const { workspace } = makeWorkspace(subjectTree('demo', files));
+
+  const attempts = {
+    节点: 'vars',
+    课件: '0001-vars.md',
+    最后写入: '2026-06-01T10:00:00+08:00',
+    题: {
+      '精确命中#0': { id: '精确命中#0', 作答历史: [], 上次结果: { 时: '2026-06-01T10:00:00+08:00', 选: 0, 对: true } },
+      // 题库里已经没有的旧键：读得回来（界面要显示历史），但不撑完成度
+      '旧锚点#0': { id: '旧锚点#0', 作答历史: [], 上次结果: { 时: '2026-06-01T09:00:00+08:00', 选: 1, 对: true } },
+    },
+  };
+  const attemptsFile = path.join(workspace, '.learning', 'subjects', 'demo', 'attempts', '0001-vars.json');
+  fs.mkdirSync(path.dirname(attemptsFile), { recursive: true });
+  fs.writeFileSync(attemptsFile, `${JSON.stringify(attempts, null, 2)}\n`);
+  const progressFile = path.join(workspace, '.learning', 'subjects', 'demo', 'progress.yaml');
+  const before = fs.readFileSync(progressFile);
+
+  const [subject] = readLibrary({ workspace }).subjects;
+  const vars = subject.nodes.find((node) => node.id === 'vars');
+
+  assert.deepEqual(vars.attempts.coverage, {
+    total: 2,
+    answered: 1,
+    right: 1,
+    complete: false,
+    every_anchor_right: true,
+    anchors: [{ key: '精确命中', total: 2, answered: 1, right: 1 }],
+  });
+  // 派生读数只进 payload：progress.yaml 的先状态与字节都不动（进度仍归总控写）
+  assert.deepEqual(fs.readFileSync(progressFile), before);
+});
+
+test('#350 完成度是「当场读数」：答过的题全错时 complete 仍为 true、every_anchor_right 为 false', () => {
+  const files = minimalSubject();
+  files['curriculum.yaml'] = files['curriculum.yaml']
+    .replace('id: 变量', 'id: vars')
+    .replace('prerequisites: [变量]', 'prerequisites: [vars]');
+  files['progress.yaml'] = files['progress.yaml'].replace('  变量:', '  vars:');
+  files['lessons/0001-vars.md'] = files['lessons/1-变量.md'];
+  files['lessons/0001-vars.quiz.json'] = { 精确命中: [{ q: '一', answer: '甲' }] };
+  delete files['lessons/1-变量.md'];
+  delete files['lessons/1-变量.quiz.json'];
+  const { workspace } = makeWorkspace(subjectTree('demo', files));
+
+  const attemptsFile = path.join(workspace, '.learning', 'subjects', 'demo', 'attempts', '0001-vars.json');
+  fs.mkdirSync(path.dirname(attemptsFile), { recursive: true });
+  fs.writeFileSync(attemptsFile, `${JSON.stringify({
+    节点: 'vars', 课件: '0001-vars.md', 最后写入: '2026-06-01T10:00:00+08:00',
+    题: { '精确命中#0': { id: '精确命中#0', 作答历史: [], 上次结果: { 时: '2026-06-01T10:00:00+08:00', 选: 1, 对: false } } },
+  }, null, 2)}\n`);
+
+  const vars = readLibrary({ workspace }).subjects[0].nodes.find((node) => node.id === 'vars');
+  assert.equal(vars.attempts.coverage.complete, true, '题都答过了');
+  assert.equal(vars.attempts.coverage.right, 0);
+  assert.equal(vars.attempts.coverage.every_anchor_right, false, '没答对过就不算「每锚点答对」');
+});
+
 test('零节点的科目直接跳过：建课先建目录，不该出现在阅读端', () => {
   const tree = {
     ...subjectTree('demo', minimalSubject()),

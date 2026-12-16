@@ -22,7 +22,7 @@ import path from 'node:path';
 import { DEFAULT_WAIT_MS, TASK_STATUSES, actorOf, taskService } from '../tasks/index.ts';
 import type { TaskView } from '../tasks/index.ts';
 import {
-  EXPORT_KIND, OUT_DIR_NAME, checkExport, readExportDir,
+  EXPORT_KIND, OUT_DIR_NAME, checkExport, readExportDir, resolveReact,
 } from '../export/index.ts';
 import type { ExportTaskResult } from '../export/index.ts';
 import type { WorkspaceFacts } from '../host/vault.ts';
@@ -108,6 +108,10 @@ export function exportTool(): StudyToolSpec {
         throw new Error(`工作区还没准备好：${workspace.path || '（配置里没有 workspace）'} 里没有 .learning/subjects/。`
           + '先建课（或者修一下 ~/.dsh/studymate-config.yaml 的 workspace）再导出。');
       }
+      /* 起任务之前先确认有一份能用的 React：导出页的四个 vendor 构建缺一个就跑不起来，而任务
+         一旦起了，错误要等 run.ts 惰性解析时才浮现——学生看到的是「任务失败」，不是「装缺了」。
+         随包那份命中也只是几个 existsSync，几乎无成本。 */
+      resolveReact();
       const subject = typeof args.subject === 'string' && args.subject.trim() !== '' ? args.subject.trim() : '';
       const subjects = subject === '' ? [] : [subject];
       const out = path.join(workspace.path, OUT_DIR_NAME);

@@ -470,6 +470,28 @@ try {
     return { mid, finalText: onDisk['草稿'][SUBJECTIVE]['文本'], statuses: postsAfter };
   });
 
+  /* 3c. #350：题全答完后顶栏显示「题已答完」；progress.yaml 一个字节都不动 */
+  await session.scene('attempts-coverage-chip', async (ctx) => {
+    const progressFile = path.join(subjectDir, 'progress.yaml');
+    const before = fs.readFileSync(progressFile);
+    await openLesson(ctx);   // 全新一次页面加载：完成度来自 Host 半算好的 payload
+    const seen = await ctx.evaluate(`(() => {
+      const chip = document.querySelector('.smb-chip--done');
+      const note = document.querySelector('.smb-note--info');
+      return {
+        chip: chip ? chip.textContent.trim() : null,
+        title: chip ? chip.getAttribute('title') : null,
+        note: note ? note.textContent.trim() : null,
+      };
+    })()`);
+    check('题全答完之后顶栏多出「题已答完」', seen.chip === '题已答完', JSON.stringify(seen));
+    check('chip 的 title 写清「作答 n/n · 答对 r」', /作答 2\/2 · 答对 \d/.test(seen.title || ''), String(seen.title));
+    check('这一课已是「学习中」：不再挂「去跟总控说」的提示条', seen.note === null, String(seen.note));
+    check('progress.yaml 逐字节不变（完成度是读数，不是进度）',
+      fs.readFileSync(progressFile).equals(before), 'progress.yaml 被改了');
+    return seen;
+  });
+
   /* 4. 另一个写入者改过之后再作答：拒绝 → 重读 → 重来一次 → 如实说 */
   await session.scene('attempts-conflict', async (ctx) => {
     await openLesson(ctx);

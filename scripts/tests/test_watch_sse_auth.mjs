@@ -48,10 +48,11 @@ function rawRequest(port, { method = 'GET', headers = {} } = {}) {
 function mountBareRoute(connection) {
   const push = channel.createChannel();
   let handler;
+  let route;
   channel.registerWebRoute({
-    register(route) { handler = route.handler; return () => {}; },
+    register(registered) { route = registered; handler = registered.handler; return () => {}; },
   }, push, connection);
-  return { handler, push };
+  return { handler, push, route };
 }
 
 test('判据是纯函数：三种回环 Host 放行', () => {
@@ -125,6 +126,21 @@ test('处理器：connection 在时 requestRejection 原样透出，本机判据
 
   // 有会话：放行；即使 Host 是外部域名也不走本机判据（connection 的判定说了算）
   const allowed = await rawRequest(server.port, { headers: { cookie: 'a=b', host: 'evil.example.com' } });
+  assert.equal(allowed.status, 200);
+  assert.match(allowed.text, /studymate connected/);
+  assert.equal(push.size(), 1);
+  allowed.cancel();
+});
+
+test('处理器：0.3 宿主声明了路由级认证时不再套本机来源判据（避免误拒已认证的非回环访问）', async (t) => {
+  const connection = { admit: () => ({ kind: 'allow' }) };
+  const { handler, push, route } = mountBareRoute(connection);
+  assert.equal(route.auth, 'required', '0.3 由宿主按 Peer 判认证');
+  const server = await serve(handler);
+  t.after(() => server.close());
+
+  // 宿主已认证：Host 不是回环权威（反代域名 / 局域网地址）也照常建流，本机来源判据不经过该分支。
+  const allowed = await rawRequest(server.port, { headers: { host: 'dsh.example.com:3080' } });
   assert.equal(allowed.status, 200);
   assert.match(allowed.text, /studymate connected/);
   assert.equal(push.size(), 1);
