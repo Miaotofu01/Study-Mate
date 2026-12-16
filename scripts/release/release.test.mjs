@@ -375,7 +375,8 @@ test('GitHub release creation and retry update only missing installation informa
     calls.push([path, options]);
     if (path.includes('/tags/')) return null;
     assert.equal(options.body.target_commitish, state.commit);
-    assert.equal(options.body.make_latest, 'legacy');
+    // 创建时不再用 'legacy' 预占 Latest：Latest 只由 ZIP 校验通过后的 ensureReleaseLatest 设置。
+    assert.equal(options.body.make_latest, 'false');
     return { ...release, body: options.body.body };
   });
   assert.deepEqual(calls.map(([path]) => path), ['/releases/tags/v0.2.0', '/releases']);
@@ -428,6 +429,25 @@ test('a failed creation with no release behind it keeps the original error', asy
   assert.deepEqual(calls, ['/releases/tags/v0.2.0', '/releases', '/releases/tags/v0.2.0']);
 });
 
+test('a failed readback after a lost creation response reports both errors', async () => {
+  const state = { tag: 'v0.2.0', version: '0.2.0', commit: 'a'.repeat(40) };
+  let lookups = 0;
+  await assert.rejects(ensureGithubRelease(state, '版本说明', async path => {
+    if (path === '/releases/tags/v0.2.0') {
+      lookups += 1;
+      if (lookups === 1) return null;
+      throw new Error('GitHub GET /releases/tags/v0.2.0: HTTP 503 Service Unavailable');
+    }
+    throw new Error('GitHub POST /releases: HTTP 502 Server Error');
+  }), error => {
+    // 回读失败不能把建 Release 的原始错误盖掉（#345 复核意见）：两条都要看得到。
+    assert.match(error.message, /HTTP 502 Server Error/);
+    assert.match(error.message, /HTTP 503 Service Unavailable/);
+    assert.match(error.message, /Inspect the release before retrying/);
+    return true;
+  });
+});
+
 test('latest is pointed at the published release and confirmed', async () => {
   const { release } = assetFixture();
   const calls = [];
@@ -460,6 +480,75 @@ test('latest update fails loudly when the badge still points elsewhere', async (
     if (path === '/releases/latest') return { tag_name: 'v0.1.0' };
     return release;
   }), /is not the repository latest/);
+});
+
+test('latest is set when the repository has no latest release yet', async () => {
+  const { release } = assetFixture();
+  const calls = [];
+  let reads = 0;
+  const result = await ensureReleaseLatest(release, '0.2.0', async (path, options) => {
+    calls.push([path, options?.method === 'PATCH' ? 'PATCH' : 'GET']);
+    if (path === '/releases/latest') return ++reads === 1 ? null : { tag_name: 'v0.2.0' };
+    assert.equal(path, '/releases/12');
+    assert.deepEqual(options, { method: 'PATCH', body: { make_latest: 'true' } });
+    return { ...release, tag_name: 'v0.2.0' };
+  });
+  assert.equal(result.changed, true);
+  assert.deepEqual(calls, [
+    ['/releases/latest', 'GET'],
+    ['/releases/12', 'PATCH'],
+    ['/releases/latest', 'GET'],
+  ]);
+});
+
+test('a lost PATCH response still settles when /releases/latest shows this release', async () => {
+  const { release } = assetFixture();
+  const calls = [];
+  let reads = 0;
+  const result = await ensureReleaseLatest(release, '0.2.0', async path => {
+    calls.push(path);
+    if (path === '/releases/latest') return ++reads === 1 ? { tag_name: 'v0.1.0' } : { tag_name: 'v0.2.0' };
+    // PATCH 在服务端已生效，但响应丢了（502 / 断连）——按 /releases/latest 回读对账（与 POST、上传同一类待遇）。
+    throw new Error('GitHub PATCH /releases/12: HTTP 502 Server Error');
+  });
+  assert.deepEqual(result, { release, changed: true });
+  assert.deepEqual(calls, ['/releases/latest', '/releases/12', '/releases/latest']);
+});
+
+test('a lost PATCH with latest still pointing elsewhere keeps the original error', async () => {
+  const { release } = assetFixture();
+  let reads = 0;
+  await assert.rejects(ensureReleaseLatest(release, '0.2.0', async path => {
+    if (path === '/releases/latest') return ++reads === 1 ? { tag_name: 'v0.1.0' } : { tag_name: 'v0.1.0' };
+    throw new Error('GitHub PATCH /releases/12: HTTP 502 Server Error');
+  }), /HTTP 502 Server Error/);
+});
+
+test('a failed PATCH readback reports both errors instead of hiding the original', async () => {
+  const { release } = assetFixture();
+  let reads = 0;
+  await assert.rejects(ensureReleaseLatest(release, '0.2.0', async path => {
+    if (path === '/releases/latest') {
+      reads += 1;
+      if (reads === 1) return { tag_name: 'v0.1.0' };
+      throw new Error('GitHub GET /releases/latest: HTTP 503 Service Unavailable');
+    }
+    throw new Error('GitHub PATCH /releases/12: HTTP 502 Server Error');
+  }), error => {
+    assert.match(error.message, /HTTP 502 Server Error/);
+    assert.match(error.message, /HTTP 503 Service Unavailable/);
+    return true;
+  });
+});
+
+test('publish uploads the ZIP asset before it marks the release as latest', () => {
+  const source = readFileSync(new URL('./release.mjs', import.meta.url), 'utf8');
+  const body = source.slice(source.indexOf('async function publish()'), source.indexOf("if (process.argv[1]"));
+  const release = body.indexOf('await ensureGithubRelease(');
+  const asset = body.indexOf('await ensureReleaseAsset(');
+  const latest = body.indexOf('await ensureReleaseLatest(');
+  assert.ok(release >= 0 && asset > release && latest > asset,
+    `编排顺序必须是 建/取 Release → 上传并校验 ZIP → 才设 Latest（实际位置：${release}/${asset}/${latest}）`);
 });
 
 test('release tags compare numerically, including historical two-part tags', () => {

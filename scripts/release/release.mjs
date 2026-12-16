@@ -306,15 +306,24 @@ export async function ensureGithubRelease(state, notes, request = github) {
   let release = await request(`/releases/tags/${state.tag}`, { missing: true });
   if (!release) {
     try {
+      // make_latest 传 'false' 而不是 'legacy'：创建当下不预占 Latest（legacy 会按时间/semver 立刻标记），
+      // Latest 只由附件校验通过后的 ensureReleaseLatest 设置，半成品 Release 不会带着 Latest 暴露在外。
       release = await request('/releases', { method: 'POST', body: {
-        tag_name: state.tag, target_commitish: state.commit, name: state.tag, make_latest: 'legacy',
+        tag_name: state.tag, target_commitish: state.commit, name: state.tag, make_latest: 'false',
         body: githubReleaseBody(notes, state.version), draft: false, prerelease: false,
       } });
     } catch (error) {
       // GitHub 可能在建成 Release 之后才丢响应（2026-11-25 的 502：Release 已 published，
       // 工作流却按失败退出，ZIP 与 latest 都跟着丢）。按 tag 回读一次：建成了就当作已有
       // Release 继续走下面的校验；确实没建成再把原错误抛回去，别把 5xx 当「没建成」。
-      release = await request(`/releases/tags/${state.tag}`, { missing: true });
+      // 回读本身也可能撞上同一次抖动：那时不能让它盖掉建 Release 的原始错误，两条都留在报错里。
+      try {
+        release = await request(`/releases/tags/${state.tag}`, { missing: true });
+      } catch (lookupError) {
+        const original = error instanceof Error ? error.message : String(error);
+        const lookup = lookupError instanceof Error ? lookupError.message : String(lookupError);
+        throw new Error(`GitHub ${state.tag} release creation failed (${original}); re-reading the release by tag also failed (${lookup}). Inspect the release before retrying.`);
+      }
       if (!release) throw error;
     }
   }
@@ -342,14 +351,30 @@ export function compareReleaseTags(left, right) {
   return 0;
 }
 
-/** 发布成功不等于 latest 指对了：创建请求的响应可能丢在 `make_latest` 生效之前（2026-11-25）。
- * 这里显式对账，并在当前 latest 比本次新时收手——重跑旧版本不能把更新的 Release 顶掉。 */
+/** 发布成功不等于 latest 指对了：创建 Release 时不预占 Latest（`make_latest: 'false'`），
+ * 要到附件校验通过后才在这里设；而设置与确认的响应同样可能丢。
+ * 这里显式对账，并在当前 latest 比本次新时收手——重跑旧版本不能把更新的 Release 顶掉。
+ * PATCH 报错时也按 `/releases/latest` 回读一次：丢了响应但服务端已生效就不必让重跑救场。 */
 export async function ensureReleaseLatest(release, version, request = github) {
   const tag = `v${version}`;
   const latest = await request('/releases/latest', { missing: true });
   if (latest?.tag_name === tag) return { release, changed: false };
   if (latest && compareReleaseTags(latest.tag_name, tag) === 1) return { release, changed: false };
-  const updated = await request(`/releases/${release.id}`, { method: 'PATCH', body: { make_latest: 'true' } });
+  let updated;
+  try {
+    updated = await request(`/releases/${release.id}`, { method: 'PATCH', body: { make_latest: 'true' } });
+  } catch (error) {
+    let confirmed;
+    try {
+      confirmed = await request('/releases/latest', { missing: true });
+    } catch (lookupError) {
+      const original = error instanceof Error ? error.message : String(error);
+      const lookup = lookupError instanceof Error ? lookupError.message : String(lookupError);
+      throw new Error(`GitHub release ${tag} latest update failed (${original}); re-reading /releases/latest also failed (${lookup}). Inspect the release before retrying.`);
+    }
+    if (confirmed?.tag_name === tag) return { release, changed: true };
+    throw error;
+  }
   const confirmed = await request('/releases/latest', { missing: true });
   if (confirmed?.tag_name !== tag) {
     throw new Error(`GitHub release ${tag} is not the repository latest after the update; check the release's latest setting before retrying.`);
@@ -579,7 +604,8 @@ async function publish() {
   const notes = notesFromChangelog(readFileSync('CHANGELOG.md', 'utf8'), state.version);
   const release = await ensureGithubRelease(state, notes);
   const uploaded = await ensureReleaseAsset(release, plugin);
-  // latest 放在附件之后：ZIP 没传成功的半成品 Release 不该先拿到 Latest 标记。
+  // latest 放在附件之后：创建 Release 时 make_latest: 'false' 不预占 Latest，
+  // 走到这里说明 ZIP 已校验通过，才把 Latest 设上。
   await ensureReleaseLatest(release, state.version);
   summary(`Published [${PACKAGE}@${state.version}](https://www.npmjs.com/package/${PACKAGE}/v/${state.version}) and [${state.tag}](https://github.com/${REPOSITORY}/releases/tag/${state.tag}) with [${OPENAI_ASSET}](https://github.com/${REPOSITORY}/releases/download/${state.tag}/${OPENAI_ASSET})${uploaded.skipped ? ' (verified existing ZIP)' : ''}. ZIP SHA256: \`${plugin.digest.slice('sha256:'.length)}\`.`);
 }
