@@ -46,7 +46,7 @@ https://github.com/Miaotofu01/Study-Mate/releases/latest/download/studymate-open
 更新使用相同的 install 命令，沿用已有学习工作区。
 export 把学习工作区导成能离线打开的自包含页面：Antigravity / Codex 侧课完默认导一份，
 DSH 侧按需（学生说“导出一份能离线看的”才跑）。落点默认 <工作区>/export/，不需要 DSH；
-它要一份 React（npm i -g react react-dom，或设 STUDYMATE_REACT_DIR 指过去）。
+React 随包带（lib/export/react-dist/），开箱即用；想换一份时设 STUDYMATE_REACT_DIR 指过去。
 build-plugin 供开发者导出 Codex / ChatGPT Work 技能插件目录及 ZIP（默认 ./dist）。
 导出只需要 Node.js，不需要 DSH，也不会更改客户端配置。
 migrate 把旧工作区（2.0.x）的共享记忆 .learning/MEMORY.md 一次性迁成 .learning/MEMORY.yaml：
@@ -305,6 +305,30 @@ export function defaultProfile({ desktop, installModes }) {
   return recorded.length === 1 ? recorded[0] : 'web';
 }
 
+/**
+ * profile 的 package.json 有没有把本包装进 `dsh.profile.bundles`
+ * （与 `lib/preset.ts` 的 bundleSelected 同一条判据）。
+ * 清单缺失、读不懂时按「没选中」算：守卫宁可沿用旧判据抛错，也不在原生启动时
+ * 凭一份看不懂的清单就把归属判给插件（#348）。
+ */
+function bundleSelectedIn(profileDir) {
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'));
+  } catch {
+    return false;
+  }
+  let node = data;
+  for (const key of ['dsh', 'profile']) {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return false;
+    node = key in node ? node[key] : {};
+  }
+  if (!node || typeof node !== 'object' || Array.isArray(node)) return false;
+  const bundles = 'bundles' in node ? node.bundles : [];
+  if (!Array.isArray(bundles) || bundles.some(item => typeof item !== 'string')) return false;
+  return bundles.includes(metadata.name);
+}
+
 // Shared by the CLI and the DSH bundle. Native loading already runs inside DSH;
 // it must not launch a second, possibly different dsh executable from PATH.
 export function installPayload({ workspaceArg, profile, version, desktop = false,
@@ -335,7 +359,11 @@ export function installPayload({ workspaceArg, profile, version, desktop = false
   const payload = payloadDirectory({ native, mode, engine });
   const preset = path.join(dshHome, '.agent-presets', 'learning');
   const installedMode = installModes[profile];
-  if (native && (installedMode === 'standalone' ||
+  // #348：installModes 是升级时会跳过的陈旧记录——先 npx 装过 standalone、后来改用
+  // 插件装的机器上，它永远是 'standalone'，却能把插件永久挡在门外。归属改判 profile
+  // 的 dsh.profile.bundles：清单里有本包＝插件已接管；没有 bundle 的机器照旧抛错。
+  const pluginOwnsProfile = native && bundleSelectedIn(path.join(dshHome, 'profiles', profile));
+  if (native && !pluginOwnsProfile && (installedMode === 'standalone' ||
       installedMode !== 'native' && fs.existsSync(preset))) {
     throw new Error('学习模式仍由安装器管理；如需切换，请运行 ' +
       `npx -y @yunmiao/studymate@latest install --mode native --profile ${profile} 后重启 DSH。`);
@@ -417,6 +445,9 @@ export function installPayload({ workspaceArg, profile, version, desktop = false
     // 原生安装下两条预设**一次**产出：托管块的 BEGIN/END 只有一套，分两次调用后一次会把前一次剥掉。
     // 它自己保证「失败时一个字节都不落盘」——所以这里不需要再回滚它那部分。
     const stagedPatch = path.join(staging, 'cordis.patch.yml');
+    // #348：工作区的创建与预设注册解耦——先建目录，再注册。注册失败时工作区
+    // 照样存在，「预设没注册上」就不再被报成「工作区不存在」，两个症状不再互相伪装。
+    fs.mkdirSync(path.join(workspace, '.learning', 'subjects'), { recursive: true });
     registration = installPreset({
       presetDir: stagedPreset,
       ...(bundled ? { extraPresets: [{ id: 'qa', dir: stagedQaPreset }] } : {}),
@@ -424,7 +455,6 @@ export function installPayload({ workspaceArg, profile, version, desktop = false
       ...(native ? { bundle: true } : { dshVersion: version, mode }),
     });
 
-    fs.mkdirSync(path.join(workspace, '.learning', 'subjects'), { recursive: true });
     const realWorkspace = fs.realpathSync(workspace);
     for (const managed of managedDirectories) {
       // 父目录可能还不存在（原生加载一个字节都不写），realDestination 会逐级往上解析到已存在的祖先

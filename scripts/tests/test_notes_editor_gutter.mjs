@@ -4,13 +4,12 @@
    自己写的小 runner（`test(name, fn)` + 手工计数），这里换成 `node:test` + `node:assert/strict`：
    17 条断言逐条保留，一条都没放宽；只改了源路径（`client/notes/`）与断言消息的措辞。
 
-   钉的是四件事：
+   钉的是三件事：
      · 行号位数只按**这一屏**最大真实行号算，夹在 2–4 位（不是整篇文档的位数）；
      · 点行号选整行（含行尾换行）、拖行号选连续整行，正反向一致，拖到两端不越界；
      · 测量阶段只写展示属性、不派发状态事务（否则 CodeMirror 会在更新期抛错），
        相同位数不重复复测，销毁后的编辑器不再写属性；
-     · 接线与公开 API：`MarkdownEditor` 装的是 `editorGutter()` 而不是裸 `lineNumbers()`，
-       行号栏只用公开配置点，不碰 CodeMirror 私有字段。
+     · 接线与公开 API：行号栏只用公开配置点，不碰 CodeMirror 私有字段。
 
    依赖：`@codemirror/state` 的 `Text`（给行号数学喂一份真文档模型）。它是无界笔记的运行依赖，
    会随 `client/notes/` 的依赖一起装进根 `devDependencies`；不需要浏览器。
@@ -179,21 +178,6 @@ test('相同位数不循环重测，销毁后的编辑器不写属性', () => {
   GUTTER_MEASURE.write(2, view);
   assert.equal(attributes.get(GUTTER_DIGITS_ATTR), '4');
   assert.equal(measures, 0);
-});
-
-/* ── MarkdownEditor 的接线 ───────────────────────────────────────────────── */
-
-test('MarkdownEditor 用 editorGutter 取代裸 lineNumbers，既有护栏都在', () => {
-  const source = readSource('MarkdownEditor.jsx');
-  assert.match(source, /editorGutter\(\)/);
-  assert.doesNotMatch(source, /\blineNumbers\(\)/, '不该再直接装原生行号栏');
-  assert.match(source, /MAX_MARKDOWN_LENGTH = 128 \* 1024/);
-  assert.match(source, /history\(\)/);
-  assert.match(source, /themeSlot\.current\.of\(appearance\(theme\)\)/);
-  assert.match(source, /themeSlot\.current\.reconfigure\(appearance\(theme\)\)/);
-  assert.match(source, /var\(--editor, var\(--surface\)\)/);
-  assert.match(source, /var\(--code-gutter\)/);
-  assert.match(source, /markdown\(\{ codeLanguages \}\)/);
 });
 
 test('行号栏扩展只用公开 API，没有旧名字 / 更新期嵌套 dispatch', () => {

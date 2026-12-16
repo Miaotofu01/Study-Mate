@@ -43,7 +43,7 @@ import { runProbes } from './schedule.ts';
 import type { ProbeFn, ProbeOutcome } from './schedule.ts';
 import { fingerprintSections, hostOf, sectionLine } from './sections.ts';
 import type { SectionFingerprint } from './sections.ts';
-import { proxyFromEnv, requestOnce } from './transport.ts';
+import { parseEgressAllowlist, proxyFromEnv, requestOnce } from './transport.ts';
 import type { RequestResult, RouteName } from './transport.ts';
 
 /* ── 一次核验里用到的几个数（都给测试留一个可读的出口）──────────────────── */
@@ -526,6 +526,9 @@ export function verifySourcesTool(): ReachToolSpec {
 
       // ── 6. 先定路由表：拿第一条待核的探一次，结果直接复用 ──────────────
       const proxy = proxyFromEnv(process.env);
+      // 出站白名单：默认空 = 不放行任何非公网目标；条目是主机名 / IP / CIDR。
+      // 清单条目永远只是探测输入，不构成放行声明（见 issue #356 策略 §2）。
+      const allowHosts = parseEgressAllowlist(process.env.STUDYMATE_REACH_ALLOW_HOSTS);
       const deadline = clock + reachWallBudgetMs();
       const probe: ProbeFn = (url, route) => {
         let parsed: URL;
@@ -537,7 +540,7 @@ export function verifySourcesTool(): ReachToolSpec {
           });
         }
         return requestOnce(parsed, {
-          route, proxy, timeoutMs: PROBE_TIMEOUT_MS,
+          route, proxy, timeoutMs: PROBE_TIMEOUT_MS, allowHosts,
           ...run.signal === undefined ? {} : { signal: run.signal },
         });
       };

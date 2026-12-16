@@ -114,6 +114,42 @@ test('落一份作答：回执、落盘形状与版本号', () => {
   assert.deepEqual(read.data, result.attempts);
 });
 
+test('课件编号按节点 id 整段匹配：兄弟节点 b-a / a 互不误配（CR-T1-007）', () => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'studymate-attempts-sibling-'));
+  TEMPS.push(root);
+  const workspace = path.join(root, 'ws');
+  const subjectDir = path.join(workspace, '.learning', 'subjects', SUBJECT);
+  fs.mkdirSync(path.join(subjectDir, 'lessons'), { recursive: true });
+  fs.writeFileSync(path.join(subjectDir, 'lessons', '0001-b-a.md'), '# b-a\n');
+  fs.writeFileSync(path.join(subjectDir, 'lessons', '0002-a.md'), '# a\n');
+
+  // 正例：两个节点各认各的课件——a 不能顶到 b-a，b-a 也不能顶到 a
+  const writeA = writeAttempts({
+    workspace, subject: SUBJECT, node: 'a',
+    questions: { '锚点#0': { 选: 0, 对: true } },
+    operationId: op('sibling-a'),
+    expectedVersion: attemptsVersion({ workspace, subject: SUBJECT, node: 'a' }),
+  });
+  assert.equal(writeA.ok, true);
+  assert.equal(writeA.attempts['课件'], '0002-a.md');
+
+  const writeBa = writeAttempts({
+    workspace, subject: SUBJECT, node: 'b-a',
+    questions: { '锚点#0': { 选: 0, 对: true } },
+    operationId: op('sibling-ba'),
+    expectedVersion: attemptsVersion({ workspace, subject: SUBJECT, node: 'b-a' }),
+  });
+  assert.equal(writeBa.ok, true);
+  assert.equal(writeBa.attempts['课件'], '0001-b-a.md');
+
+  // 反例：读侧同样按整段匹配，两份作答各归各的文件，不串到兄弟节点上
+  const readA = readAttempts({ workspace, subject: SUBJECT, node: 'a' });
+  assert.equal(readA.data['课件'], '0002-a.md');
+  const readBa = readAttempts({ workspace, subject: SUBJECT, node: 'b-a' });
+  assert.equal(readBa.data['课件'], '0001-b-a.md');
+  assert.deepEqual(fs.readdirSync(path.join(subjectDir, 'attempts')), ['0001-b-a.json', '0002-a.json']);
+});
+
 test('再答一次是**追加**历史，上次结果换成新的那条', () => {
   const { workspace } = makeSubject();
   const first = writeAttempts(request(workspace));

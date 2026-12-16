@@ -7,8 +7,10 @@
 
      · 打开问答就有一条会话：POST `/api/studymate/qa/session`（请求体带拼标题要的两个展示名，
        外加**课件指针**用的节点 id 与课件路径，见 #163），然后 `retain` 它——来源标签是
-       `studymateAsk`（**不是** `mainView`）；
-     · 面板嵌的是 `conversation.content`，而且被 `SessionProvider` 包着、指着我们 retain 的那条；
+       `studymateAsk`（**不是** `mainView`），并且请求了 `conversation` facet（#380：DSH 从
+       0.2.3 起按 facet 组装正文，少了它正文整块是空的）；
+     · 面板嵌的是 `conversation.content`（连同 DSH 0.3 起必填的 `onWorkspaceSelected`），而且
+       被 `SessionProvider` 包着、指着我们 retain 的那条；
      · 「新对话」建一条新的并换过去，上一条被 release；「上一段会话」只列答疑会话（标题前缀认）；
      · 切「题目」tab 再切回、以及**真刷新页面**之后，会话还在（不重复建）；
      · #324 内嵌布局与滚轮回归：开启真宿主弹性包裹桩（`__HOST_EMBED_LAYOUT`）时，会话区撑满右栏、
@@ -151,7 +153,7 @@ function buildFixture(dir, payload) {
   window.__HOST = {
     rows: (window.__HOST_SEED && window.__HOST_SEED.rows) || [],
     retains: [], releases: [], refreshes: 0,
-    factoryCalls: [], providers: [],
+    factoryCalls: [], providers: [], workspaceOpens: [],
     // #106：注册进来的引用来源（引用 chip 的 codec 就在这儿）与插件 fiber 上的 effect
     sources: [], sourceByName: {}, effects: [],
     seq: 0,
@@ -165,12 +167,20 @@ function buildFixture(dir, payload) {
       list: { getSnapshot: function () { return window.__HOST.snapshot(); }, subscribe: function () { return function () {}; } },
       scope: function (id) { return { __session: id }; },
       retain: function (id, options) {
-        window.__HOST.retains.push({ id: id, source: options && options.source });
+        window.__HOST.retains.push({ id: id, source: options && options.source, facets: options && options.facets });
         window.__DRAFT.session = id;
         return { sessionId: id, binding: { sessionId: id, ctx: { __session: id } }, ready: Promise.resolve({}),
           release: function () { window.__HOST.releases.push(id); } };
       },
       refresh: function () { window.__HOST.refreshes += 1; return Promise.resolve(); },
+    },
+    // #380：DSH 0.3 起 conversation.content 必填 onWorkspaceSelected，落点就是宿主的工作区服务。
+    // 这里只记调用，真打开工作区是宿主的事。
+    uiWorkspace: {
+      openWorkspace: function (workspaceId, adopt) {
+        window.__HOST.workspaceOpens.push({ workspaceId: workspaceId, adopt: adopt });
+        return Promise.resolve();
+      },
     },
   };
   // 假的宿主输入门面（#106）：那颗引用 chip 进的就是这里。**与 Node 套件共用同一份**
@@ -241,6 +251,7 @@ function buildFixture(dir, payload) {
     var Main = null;
     var registrations = [];
     var sessions = window.__HOST.sessions;
+    var uiWorkspace = window.__HOST.uiWorkspace;
     var inputTriggers = {
       registerSource: function (source) {
         window.__HOST.sources.push(source);
@@ -274,10 +285,12 @@ function buildFixture(dir, payload) {
       sessions: sessions,
       inputTriggers: inputTriggers,
       conversation: conversation,
+      uiWorkspace: uiWorkspace,
       get: function (name) {
         if (name === 'sessions') return sessions;
         if (name === 'inputTriggers') return inputTriggers;
         if (name === 'conversation') return conversation;
+        if (name === 'uiWorkspace') return uiWorkspace;
         return undefined;
       },
       effect: function (fn) { var dispose = fn(); window.__HOST.effects.push(dispose); return dispose; },
@@ -374,7 +387,14 @@ const SESSION_PROBE = `(() => {
     retains: (window.__HOST.retains || []).slice(),
     releases: (window.__HOST.releases || []).slice(),
     refreshes: window.__HOST.refreshes,
-    factoryCalls: (window.__HOST.factoryCalls || []).slice(),
+    factoryCalls: (window.__HOST.factoryCalls || []).map(function (call) {
+      // 函数过不了 JSON：把「有没有给 onWorkspaceSelected」摊成可断言的值（#380）
+      var props = {};
+      for (var key in (call.props || {})) props[key] = call.props[key];
+      props.onWorkspaceSelected = typeof (call.props && call.props.onWorkspaceSelected);
+      return { name: call.name, props: props };
+    }),
+    workspaceOpens: (window.__HOST.workspaceOpens || []).slice(),
     providers: (window.__HOST.providers || []).slice(),
     mainChildren: window.__HOST.mainChildren,
     embedded: !!q('[data-proto="host-conversation"]'),
@@ -586,15 +606,30 @@ try {
       && body.subject === '演示科目' && body.node === '变量'
       && body.nodeId === '变量' && body.lesson === 'demo/1-变量.md',
       JSON.stringify(body));
-    check('[打开] retain 了刚建的那条，来源标签是 studymateAsk（绝不能用 mainView）',
+    check('[打开] retain 了刚建的那条，来源标签是 studymateAsk（绝不能用 mainView），并请求 conversation facet',
       seen.retains.length === 1 && seen.retains[0].source === 'studymateAsk'
-      && seen.retains[0].id === 'qa-fixture-1',
+      && seen.retains[0].id === 'qa-fixture-1'
+      && !!seen.retains[0].facets && seen.retains[0].facets.conversation === true,
       JSON.stringify(seen.retains));
-    check('[打开] 嵌的是 conversation.content，入参 embedded / active / hero:false',
+    check('[打开] 嵌的是 conversation.content，入参 embedded / active / hero:false，并带 onWorkspaceSelected',
       seen.factoryCalls.length >= 1 && seen.factoryCalls[0].name === 'conversation.content'
       && seen.factoryCalls[0].props.variant === 'embedded' && seen.factoryCalls[0].props.phase === 'active'
-      && seen.factoryCalls[0].props.hero === false,
+      && seen.factoryCalls[0].props.hero === false
+      && seen.factoryCalls[0].props.onWorkspaceSelected === 'function',
       JSON.stringify(seen.factoryCalls));
+    // #380：handler 转了、参数原样、宿主服务真的收到——不是「有个函数就算」。
+    // 函数过不了 CDP 的 JSON 序列化，所以在页面里就把判据摊成布尔值带回来。
+    const routed = await ctx.evaluate(`(() => {
+      const adopt = function () {};
+      return window.__HOST.factoryCalls[0].props.onWorkspaceSelected('ws-demo', adopt)
+        .then(() => window.__HOST.workspaceOpens.map((open) => ({
+          workspaceId: open.workspaceId,
+          adoptIsFunction: typeof open.adopt === 'function',
+        })));
+    })()`);
+    check('[打开] onWorkspaceSelected 原样转给宿主的 uiWorkspace.openWorkspace',
+      routed.length === 1 && routed[0].workspaceId === 'ws-demo' && routed[0].adoptIsFunction === true,
+      JSON.stringify(routed));
     check('[打开] 宿主正文被 SessionProvider 包着，指着我们 retain 的那条',
       seen.providers.length >= 1 && seen.providers[0].sessionId === 'qa-fixture-1'
       && seen.providers[0].childName === 'conversation.content'

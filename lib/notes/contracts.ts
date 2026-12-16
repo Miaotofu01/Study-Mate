@@ -176,16 +176,24 @@ function subjectKey(ref: SubjectRef): string {
   return JSON.stringify([ref.workspace, ref.subject]);
 }
 
-/** 笔记本独立视口：闭口对象，有限数；非法值拒绝，不静默归零。 */
-function checkFolderViewport(raw: unknown): { ok: true; value: { x: number; y: number; zoom: number } } | CheckFail {
-  if (!isPlainObject(raw)) return { ok: false, message: '目录 viewport 必须是对象。' };
+/** 视口闭口对象：x/y 有限数 ±1e6，zoom 有限数 [0.01,10]；非法值拒绝，不静默归零。 */
+function checkViewportObject(
+  raw: unknown,
+  label: string,
+): { ok: true; value: { x: number; y: number; zoom: number } } | CheckFail {
+  if (!isPlainObject(raw)) return { ok: false, message: `${label} viewport 必须是对象。` };
   for (const key of Object.keys(raw)) {
-    if (!['x', 'y', 'zoom'].includes(key)) return { ok: false, message: `目录 viewport 不能带字段「${key}」。` };
+    if (!['x', 'y', 'zoom'].includes(key)) return { ok: false, message: `${label} viewport 不能带字段「${key}」。` };
   }
   if (!finiteNumber(raw.x, -1e6, 1e6) || !finiteNumber(raw.y, -1e6, 1e6) || !finiteNumber(raw.zoom, 0.01, 10)) {
-    return { ok: false, message: '目录 viewport 的 x/y/zoom 必须是合法有限数。' };
+    return { ok: false, message: `${label} viewport 的 x/y/zoom 必须是合法有限数。` };
   }
   return { ok: true, value: { x: raw.x, y: raw.y, zoom: raw.zoom } };
+}
+
+/** 笔记本独立视口：与根布局视口同一套闭口口径。 */
+function checkFolderViewport(raw: unknown): { ok: true; value: { x: number; y: number; zoom: number } } | CheckFail {
+  return checkViewportObject(raw, '目录');
 }
 
 export function isResourceId(value: unknown): value is string {
@@ -443,8 +451,15 @@ export interface LayoutFolders {
 /**
  * 校验并归一化 layout DTO：只留 `{folders,nodes,edges,viewport}`，剥掉
  * `selection`/`measurement`/任意 CSS 字段；有限几何、目录防环、重复 id、非法边都要拒绝。
+ *
+ * `options.legacyTolerantViewport` 只给**读盘路径**用：旧制品里坏掉的根视口字段回落默认
+ * `0/0/1`，不让整份布局炸掉（ADR-0007 派生数据口径）；写入/校验入口走默认的严格口径——
+ * 非法视口显式拒绝，与目录视口同一套闭口规则（CR-T3-005）。
  */
-export function checkLayout(input: unknown): { ok: true; value: Record<string, unknown> } | CheckFail {
+export function checkLayout(
+  input: unknown,
+  options: { legacyTolerantViewport?: boolean } = {},
+): { ok: true; value: Record<string, unknown> } | CheckFail {
   if (!isPlainObject(input)) return { ok: false, message: '布局必须是 JSON 对象。' };
   for (const key of ['selection', 'measurements', 'measurement', 'css', 'styles']) {
     if (key in input) return { ok: false, message: `布局不能带字段「${key}」。` };
@@ -457,7 +472,9 @@ export function checkLayout(input: unknown): { ok: true; value: Record<string, u
   if (!Array.isArray(rawFolders)) return { ok: false, message: '布局 folders 必须是数组。' };
   if (!Array.isArray(rawNodes)) return { ok: false, message: '布局 nodes 必须是数组。' };
   if (!Array.isArray(rawEdges)) return { ok: false, message: '布局 edges 必须是数组。' };
-  if (!isPlainObject(rawViewport)) return { ok: false, message: '布局 viewport 必须是对象。' };
+  if (!options.legacyTolerantViewport && !isPlainObject(rawViewport)) {
+    return { ok: false, message: '布局 viewport 必须是对象。' };
+  }
 
   if (rawFolders.length > MAX_FOLDERS) return { ok: false, message: `目录数量超过 ${MAX_FOLDERS} 上限。` };
   if (rawNodes.length > MAX_NODES) return { ok: false, message: `节点数量超过 ${MAX_NODES} 上限。` };
@@ -637,12 +654,20 @@ export function checkLayout(input: unknown): { ok: true; value: Record<string, u
     edges.push(edge);
   }
 
-  // viewport
-  const viewport = {
-    x: finiteNumber(rawViewport.x, -1e6, 1e6) ? rawViewport.x : 0,
-    y: finiteNumber(rawViewport.y, -1e6, 1e6) ? rawViewport.y : 0,
-    zoom: finiteNumber(rawViewport.zoom, 0.01, 10) ? rawViewport.zoom : 1,
-  };
+  // viewport：写入入口按闭口对象显式拒绝；读侧兼容模式对旧制品的坏字段回落默认 0/0/1
+  let viewport: { x: number; y: number; zoom: number };
+  if (options.legacyTolerantViewport) {
+    const legacyViewport = isPlainObject(rawViewport) ? rawViewport : {};
+    viewport = {
+      x: finiteNumber(legacyViewport.x, -1e6, 1e6) ? legacyViewport.x : 0,
+      y: finiteNumber(legacyViewport.y, -1e6, 1e6) ? legacyViewport.y : 0,
+      zoom: finiteNumber(legacyViewport.zoom, 0.01, 10) ? legacyViewport.zoom : 1,
+    };
+  } else {
+    const strictViewport = checkViewportObject(rawViewport, '布局');
+    if (!strictViewport.ok) return strictViewport;
+    viewport = strictViewport.value;
+  }
 
   return { ok: true, value: { folders, nodes, edges, viewport } };
 }

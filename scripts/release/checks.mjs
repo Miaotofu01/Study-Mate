@@ -257,6 +257,10 @@ const groups = {
       'scripts/tests/test_host_library_payload.mjs',
       'scripts/tests/test_host_reference_fence.mjs',
       'scripts/tests/test_host_path_boundary.mjs',
+      // #351：vault 取址出口的统一闸门（文本闸 isWithin + 真身闸 isWithinReal + 入参层名字
+      // 拒绝）。判据本身在 lib/paths.ts，这条钉的是「出口真的接上了判据」——邻近特征化测试测
+      // 的是取址 / 落盘结果，判据换一种写法照样可能绿，所以闸门自己也要一条回归。
+      'scripts/tests/test_host_vault_path_boundary.mjs',
       // 路径包含判据本身（lib/paths.ts）：reference / assets / export / lab 四处共用的那一份，
       // 边界值（同前缀兄弟目录、root 带尾分隔符、软链指出去、断链）逐条钉住。特征化测试测的
       // 是「取址/落盘的结果」，判据换一种写法照样可能绿——所以判据自己也要有一条。
@@ -281,6 +285,8 @@ const groups = {
       // 以及写入口 POST /api/studymate/annotations 的注册形状与状态码映射。
       'scripts/tests/test_host_annotations.mjs',
       'scripts/tests/test_host_annotations_route.mjs',
+      // 三处写盘原子发布：临时文件 → fsync → rename，中断/冲突/正常路径与临时件不可见性（CR-T1-001）
+      'scripts/tests/test_atomic_write.mjs',
       // 纯函数域 lib/core/**：内容格式的解析与锚点题库对账（格式只有一个真相）
       'scripts/tests/test_core_format.mjs',
       'scripts/tests/test_core_anchors.mjs',
@@ -295,10 +301,14 @@ const groups = {
       'scripts/tests/test_validators_progress_subject.mjs',
       'scripts/tests/test_validators_handoff.mjs',
       'scripts/tests/test_rules_pure.mjs',
+      // #362：阅读端题型推断镜像与 core 旧题库口径逐条对账（字段存在性 + 冲突 null + 未知呈现降级）。
+      'scripts/tests/test_client_question_kind.mjs',
       // 纯函数域的判据：写入栅栏（幂等台账 + 版本比较）、题库题型与字段、误解字段定型。
       // #107 退役了「问答面板的请求体」那一半（`test_core_ask_context.mjs` 随 `lib/core/ask.ts` 一起走）。
       'scripts/tests/test_core_fence_questions.mjs',
       'scripts/tests/test_core_coverage_floor.mjs',
+      // #350：作答完成度（题答完没有、每个锚点答对没有）是纯算术，口径与阅读端题 id 逐字对齐。
+      'scripts/tests/test_core_coverage.mjs',
       // 阅读端（lib/client.js）的契约：token 对比度达 WCAG AA（亮暗两套）、
       // 动效四档与 prefers-reduced-motion、首次引导定位几何（纯函数，node:vm 里跑）
       // 排版那一层（#89）：token 与「字号行高成套」的静态判据（配对齐全、行高无单位数、
@@ -311,6 +321,10 @@ const groups = {
       // 裸字符串条目仍兼容（`::: resources` 那条老路径），另有一条关掉判据的注入反证。
       'scripts/tests/test_client_list.mjs',
       'scripts/tests/test_client_pure.mjs',
+// CR-T4-001 / CR-T4-002：阅读端链接 scheme 白名单与 SVG 清洗判据（纯函数，node:vm 里跑）。
+      'scripts/tests/test_client_render_injection.mjs',
+      // #350：顶栏「题已答完」chip 与课件头提示条的接线与文案（有 coverage / 旧 payload 两条路）。
+      'scripts/tests/test_client_coverage_chip.mjs',
       // #262：正式客户端单入口、CSS/许可/React 边界；笔记核心契约不依赖浏览器或真宿主。
       'scripts/tests/test_client_bundle.mjs',
       'scripts/tests/test_notes_imports.mjs',
@@ -390,11 +404,15 @@ const groups = {
       // （cwd / 可写范围 / 参数里的路径 / 软链）。命令从哪来也是断言的一部分：只有题库里那道
       // 交付物题的「证据」字段能提供命令，模型与学生都没有第二个入口。
       'scripts/tests/test_lab_runner.mjs',
+      // CR-T5-001：程序名 argv[0] 与参数同口径过工作区边界（含真身闸），树外程序名一律拒。
+      'scripts/tests/test_lab_argv_boundary.mjs',
       // 核验域 lib/reach/**（#125）：核「资源清单」里的链接。真 loopback HTTP 服务器当目标站与
       // 代理（不发一个到仓外的请求）：计数与失败清单、全局并发 ≤8 且同站不并发、第二遍零请求、
       // 离线不开 socket、墙上预算到点交回去再调一次能接着做完、路由表只探一次（直连失败换代理）。
       // 纯函数那一半（清单摘链接、按 URL 去重、1 起行号）也在里面。
       'scripts/tests/test_reach_verify.mjs',
+      // 出站地址段策略（CR-T5-002）：默认拒环回/私网/链路本地/元数据，字面 IP 与解析后 IP 双路径判据。
+      'scripts/tests/test_reach_egress_policy.mjs',
       // 阅读端（lib/client.js 是零构建的浏览器插件，没有 export）：跨科目搜索的索引覆盖与
       // 四个附件折叠块的空态。套件在 Node 里伪造 window.__ModuleLoader__ + react 桩把头文件
       // 跑掉，再断言工厂闭包里的纯逻辑与渲染函数（夹具见 scripts/tests/fixtures/client_harness.mjs）。
@@ -453,6 +471,11 @@ const groups = {
       // 带出（items / ranges 与盘上一致）；产物里 studymate-client.js 仍与 lib/client.js
       // 逐字相同（同一套渲染）、泄漏守卫干净；只读模式下列表/弹层的写入口不出现。
       'scripts/tests/test_export_annotations.mjs',
+      // #350：导出要的 React 现在随包发（lib/export/react-dist/**，KaTeX 同一条先例）。
+      // 钉住：四份 production 构建在盘且版本对得上、空环境直接落到「随包」、upstream 是包内
+      // 相对路径（清单里不许出现机器路径）、显式 $STUDYMATE_REACT_DIR 仍最优先、缺件时
+      // tried 里说清缺哪份。
+      'scripts/tests/test_export_react_bundle.mjs',
       // #91 的 Host 半：随包发的 KaTeX dist（CSS ↔ 字体的双向对账、版本对账、精确 MIME）
       // 与它的投送路由（一条文件一条精确路由、路径落在 /api 之内、取址判据）。
       // 阅读端那一半（题库字段只接数学式、降级可读）在 test_client_math.mjs；

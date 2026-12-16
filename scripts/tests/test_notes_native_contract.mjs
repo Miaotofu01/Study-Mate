@@ -257,6 +257,7 @@ test('注册原生槽位时不选择、不新建、不发送任何会话，且�
     sessions: { create: fail, retain: fail, prompt: fail, cancel: fail },
     inputTriggers: { registerSource(value) { assert.equal(value.name, bridge.REFERENCE_SOURCE); return () => {}; } },
     conversation: { input: { for: fail } },
+    uiWorkspace: { openWorkspace: fail },
   };
   const ctx = { get(name) { assert.ok(services[name]); return services[name]; }, effect(task) { cleanups.push(task()); } };
   const module = bridge.createClientModule();
@@ -266,6 +267,45 @@ test('注册原生槽位时不选择、不新建、不发送任何会话，且�
     { name: bridge.CHAT_SLOT }, { name: `${bridge.CHAT_SLOT}.rightbar` },
   ]);
   assert.equal(registrations[0].component, registrations[1].component);
+  for (const dispose of cleanups.reverse()) dispose?.();
+});
+
+test('#380 保留宿主会话时请求 conversation facet，并把工作区选择转给宿主服务', suite, async () => {
+  assert.match(fs.readFileSync(BRIDGE, 'utf8'), /retain\(selectedId, \{[\s\S]*?facets: \{ conversation: true \}/);
+  const registrations = [];
+  const cleanups = [];
+  const opens = [];
+  const adopt = () => {};
+  const services = {
+    slots: {
+      inject(name, task) { task(); return () => {}; },
+      register(spec, component) { registrations.push({ spec, component }); return () => {}; },
+    },
+    sessions: { create() {}, retain() {}, prompt() {}, cancel() {} },
+    inputTriggers: { registerSource() { return () => {}; } },
+    conversation: {},
+    uiWorkspace: {
+      openWorkspace(workspaceId, adopter) { opens.push({ workspaceId, adopt: adopter }); return Promise.resolve(); },
+    },
+  };
+  const ctx = { get(name) { assert.ok(services[name]); return services[name]; }, effect(task) { cleanups.push(task()); } };
+  const module = bridge.createClientModule();
+  assert.ok(module.inject.includes('uiWorkspace'));
+  module.apply(ctx);
+
+  const calls = [];
+  const result = bridge.EmbeddedConversation({
+    renderFactorySlot(name, props) { calls.push({ name, props }); return null; },
+  });
+  assert.equal(result, null);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, 'conversation.content');
+  assert.equal(calls[0].props.variant, 'embedded');
+  assert.equal(calls[0].props.phase, 'active');
+  assert.equal(calls[0].props.hero, false);
+  assert.equal(typeof calls[0].props.onWorkspaceSelected, 'function');
+  await calls[0].props.onWorkspaceSelected('ws-demo', adopt);
+  assert.deepEqual(opens, [{ workspaceId: 'ws-demo', adopt }]);
   for (const dispose of cleanups.reverse()) dispose?.();
 });
 

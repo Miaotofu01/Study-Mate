@@ -12,7 +12,7 @@
    它要一份真宿主安装（`STUDYMATE_DSH_PACKAGE`，与 `test:dsh` 同一个环境变量），所以
    不进默认门禁、也不进 CI（CI 没有宿主包）。没设这个变量时整份跳过。
 
-   四件事，缺一不可：
+   五件事，缺一不可：
 
      1. **扫**：`registerStudyMate` 的十五个原生工具 + 答疑预设那条插件行注册的只读工具，
         逐个把 `parameters` 与 `output.schema` 交给宿主的 `assertSupportedJsonSchema`；
@@ -26,6 +26,11 @@
         `dsh-tool-subagent-control/list-agents`，见 #244），硬挂着的行会让**整条预设**
         被判 broken。这里用宿主安装根上的 `createRequire().resolve` 逐行解析；解析不到的
         必须带停用条件、并且按宿主的方式求值为 true。
+     5. **客户端会话正文**：#380 的两个必填形状——`sessions.retain` 的
+        `facets: { conversation: true }`（DSH ≥ 0.2.3 按 facet 组装正文）与
+        `conversation.content` 的 `onWorkspaceSelected`（DSH 0.3 起必填）。这里读宿主的
+        contract 声明，断言它**仍然**要这两项；再读我们 `lib/client.js` 的调用块与官方参考
+        实现 `dsh-client-ui-subagent`，两边逐个字段对上。少一项，面板正文就静默为空。
    ───────────────────────────────────────────────────────────────────────── */
 
 import assert from 'node:assert/strict';
@@ -61,6 +66,26 @@ function hostModule(pkg, relative) {
     if (fs.existsSync(candidate)) return candidate;
   }
   return null;
+}
+
+/** 截出源码里某个调用（括号配平）的文本，用来断言这次调用带了哪些入参。
+ *
+ *  `needle` 要挑**只出现在真调用上**的那一段：`sessions.retain(` 也会出现在注释里，
+ *  所以 #380 那两条用的是 `reference = sessions.retain(`。
+ */
+function callBlock(source, needle) {
+  const at = source.indexOf(needle);
+  assert.notEqual(at, -1, `源码里找不到调用：${needle}`);
+  const open = source.indexOf('(', at);
+  let depth = 0;
+  for (let index = open; index < source.length; index += 1) {
+    if (source[index] === '(') depth += 1;
+    else if (source[index] === ')') {
+      depth -= 1;
+      if (depth === 0) return source.slice(open, index + 1);
+    }
+  }
+  return assert.fail(`源码里的调用括号没配平：${needle}`);
 }
 
 /** 没给真宿主就**明确跳过**——不许空跑成 pass。
@@ -104,7 +129,9 @@ async function allDefinitions() {
 test('宿主契约：注册点上每个工具的 schema 都过宿主自己的校验器', async t => {
   if (!requireRuntime(t)) return;
 
-  const modulePath = hostModule(runtime, path.join('dsh-tools', 'lib', 'types', 'json-schema.js'));
+  // 0.2 把校验器放在 lib/types/json-schema.js；0.3 收进 lib/index.js 的导出里。
+  const modulePath = hostModule(runtime, path.join('dsh-tools', 'lib', 'types', 'json-schema.js'))
+    ?? hostModule(runtime, path.join('dsh-tools', 'lib', 'index.js'));
   if (modulePath === null) {
     t.skip(`这份宿主安装里找不到 dsh-tools 的 json-schema 模块（${runtime}）：跳过`);
     return;
@@ -135,7 +162,8 @@ test('宿主契约：注册点上每个工具的 schema 都过宿主自己的校
 test('宿主契约：反证——宿主校验器对已知不合规的 schema 必须报错', async t => {
   if (!requireRuntime(t)) return;
 
-  const modulePath = hostModule(runtime, path.join('dsh-tools', 'lib', 'types', 'json-schema.js'));
+  const modulePath = hostModule(runtime, path.join('dsh-tools', 'lib', 'types', 'json-schema.js'))
+    ?? hostModule(runtime, path.join('dsh-tools', 'lib', 'index.js'));
   if (modulePath === null) {
     t.skip('这份宿主安装里找不到 dsh-tools 的 json-schema 模块：跳过');
     return;
@@ -254,4 +282,101 @@ test('宿主契约：预设里每一行的模块都解析得到，解析不到�
     }
   }
   assert.deepEqual(problems, []);
+});
+
+/* ══ 五、客户端会话正文（#380） ═══════════════════════════════════════════ */
+
+/* 这两条守的是「我们送出去的客户端形状」：宿主**没有**这两项时跳过（0.2.x 忽略多余的入参，
+   不是失败）；宿主有了、我们没跟——那才是要红的漂移。判据读的是宿主自己的 contract 声明，
+   不是手抄的字段清单。 */
+test('宿主契约（#380）：宿主声明要 conversation facet / onWorkspaceSelected 时，我们的调用必须带上', t => {
+  if (!requireRuntime(t)) return;
+  const sessionsDts = hostModule(runtime, path.join(
+    'dsh-api-session-controller', 'lib', 'types', 'client', 'contract', 'sessions.d.ts'));
+  const slotsDts = hostModule(runtime, path.join(
+    'dsh-client-ui-conversation', 'lib', 'types', 'client', 'contract', 'slots.d.ts'));
+  if (!sessionsDts || !slotsDts) {
+    t.skip('这份宿主没有客户端 contract 声明（旧版布局）：跳过 #380 形状检查');
+    return;
+  }
+  const hostSessions = fs.readFileSync(sessionsDts, 'utf8');
+  const hostSlots = fs.readFileSync(slotsDts, 'utf8');
+  const wantsFacets = hostSessions.includes('SessionRetainOptions')
+    && /facets\s*\??\s*:/.test(hostSessions);
+  const wantsWorkspaceSelected = hostSlots.includes('ConversationContentInputProps')
+    && hostSlots.includes('onWorkspaceSelected');
+  if (!wantsFacets && !wantsWorkspaceSelected) {
+    t.skip('这份宿主（0.2.x）还没有 #380 的契约：跳过（旧宿主会忽略多带的入参）');
+    return;
+  }
+
+  // 两个会自己 retain 会话、再拿 SessionProvider 渲染宿主正文的入口都要守：
+  // 案例阅读端（lib/client.js）与无界笔记的宿主桥（client/notes/host/bridge.jsx）。
+  const panels = [
+    {
+      label: '答疑面板（lib/client.js）',
+      source: fs.readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8'),
+      retain: 'reference = sessions.retain(',
+      inject: /inject:\s*\[[^\]]*['"]uiWorkspace['"]/,
+    },
+    {
+      label: '笔记桥（client/notes/host/bridge.jsx）',
+      source: fs.readFileSync(path.join(ROOT, 'client', 'notes', 'host', 'bridge.jsx'), 'utf8'),
+      retain: 'hostKit.sessions.retain(selectedId,',
+      inject: /inputTriggers\s*=\s*\[[^\]]*['"]uiWorkspace['"]/,
+    },
+  ];
+  for (const panel of panels) {
+    if (wantsFacets) {
+      const retain = callBlock(panel.source, panel.retain);
+      assert.match(retain, /facets\s*:\s*\{\s*conversation\s*:\s*true\s*\}/,
+        `${panel.label}：宿主的 SessionRetainOptions 仍要 facets，我们 retain 却没请求 conversation facet：正文会是空的（#380）`);
+    }
+    if (wantsWorkspaceSelected) {
+      const embed = callBlock(panel.source, "renderFactorySlot('conversation.content'");
+      assert.match(embed, /onWorkspaceSelected\s*:/,
+        `${panel.label}：宿主的 ConversationContentInputProps 仍要 onWorkspaceSelected，我们没给（#380）`);
+      assert.match(panel.source, panel.inject,
+        `${panel.label}：没把 uiWorkspace 放进插件 inject：onWorkspaceSelected 没有落点（#380）`);
+    }
+  }
+  if (wantsWorkspaceSelected) {
+    // 服务要真的被加载：package.json 的 dsh.client.inject 是宿主装客户端插件时的包清单。
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    const packages = (manifest.dsh && manifest.dsh.client && manifest.dsh.client.inject) || [];
+    assert.ok(packages.includes('@deepseek-ai/dsh-client-ui-workspace'),
+      'package.json 的 dsh.client.inject 少了 dsh-client-ui-workspace：宿主可能不加载 uiWorkspace 服务（#380）');
+  }
+});
+
+test('宿主契约（#380）：官方参考实现（ui-subagent）的会话正文形状与我们的一致', t => {
+  if (!requireRuntime(t)) return;
+  const reference = hostModule(runtime, path.join('dsh-client-ui-subagent', 'lib', 'client.js'));
+  if (!reference) {
+    t.skip('这份宿主没有 dsh-client-ui-subagent/lib/client.js：跳过参考实现对照');
+    return;
+  }
+  const source = fs.readFileSync(reference, 'utf8');
+  const officialFacets = /facets\s*:\s*\{\s*conversation\s*:\s*true\s*\}/.test(source);
+  const officialWorkspace = /onWorkspaceSelected\s*:/.test(source);
+  if (!officialFacets && !officialWorkspace) {
+    t.skip('这份宿主的参考实现还没有 #380 的形状（0.2.x）：跳过');
+    return;
+  }
+  const panels = [
+    { label: '答疑面板', source: fs.readFileSync(path.join(ROOT, 'lib', 'client.js'), 'utf8'), retain: 'reference = sessions.retain(' },
+    { label: '笔记桥', source: fs.readFileSync(path.join(ROOT, 'client', 'notes', 'host', 'bridge.jsx'), 'utf8'), retain: 'hostKit.sessions.retain(selectedId,' },
+  ];
+  for (const panel of panels) {
+    if (officialFacets) {
+      assert.match(callBlock(panel.source, panel.retain),
+        /facets\s*:\s*\{\s*conversation\s*:\s*true\s*\}/,
+        `官方副栏 retain 带了 conversation facet，我们的${panel.label}没带（#380）`);
+    }
+    if (officialWorkspace) {
+      assert.match(callBlock(panel.source, "renderFactorySlot('conversation.content'"),
+        /onWorkspaceSelected\s*:/,
+        `官方副栏把 onWorkspaceSelected 转给 uiWorkspace，我们的${panel.label}没给（#380）`);
+    }
+  }
 });

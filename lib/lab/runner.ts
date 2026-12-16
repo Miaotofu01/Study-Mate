@@ -24,6 +24,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveProgramPath } from './sandbox.ts';
 
 /** 单条命令的时间上限。够跑一轮单元测试，又不至于让任务永远挂在「运行」。 */
 export const TIMEOUT_MS = 120_000;
@@ -252,6 +253,16 @@ export async function runCommand(options: RunOptions): Promise<RunFacts> {
   const err = new BoundedText();
   const env = buildEnv(options.workspace, sandboxHome);
   let done = false;
+
+  // 最后一道闸：规划层（planLabRun）已按同一套判据拦过一次，这里在唯一的 spawn 点再复核
+  // 程序名；判不过就不起子进程，如实记「起不来」——绝不让树外程序被放出去。
+  const programGuard = resolveProgramPath(options.workspace, options.cwd, options.argv[0] as string);
+  if (!programGuard.ok) {
+    base.结局 = '起不来';
+    base.起不来 = '命令程序名解析到工作区之外，已被沙箱拦截';
+    base.毫秒 = Math.max(0, Math.round(now() - started));
+    return base;
+  }
 
   try {
     const finished = await new Promise<{ code: number | null; signal: NodeJS.Signals | null; error: string }>((resolve) => {
