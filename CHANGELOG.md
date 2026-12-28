@@ -1,5 +1,48 @@
 # 更新日志
 
+<!-- studymate-release:v2.2.1 -->
+## [2.2.1](https://github.com/Miaotofu01/Study-Mate/releases/tag/v2.2.1) - 2026-12-28
+
+### 修复
+
+#### DSH
+
+- 适配 DSH 0.4.0，移除学习模式预设里的 workflow/ralph 行 ([#391](https://github.com/Miaotofu01/Study-Mate/pull/391))
+
+### 所有提交
+
+- fix(DSH): 移除学习模式预设里的 workflow/ralph 行，适配 DSH 0.4.0 ([e3eb20f](https://github.com/Miaotofu01/Study-Mate/commit/e3eb20ffb488a52148439dc38160552f525679eb))
+
+  > DSH 0.4.0 已移除 workflow/ralph 及其执行引擎。学习模式预设仍无条件声明
+  > workflow-ptc、tool-workflow、tool-ralph 三行，宿主解析不到就把整条预设判成
+  > broken，导致「学习模式」从选择器消失（\#389）。
+  > 
+  > - 学习模式预设删掉这三行与 delegation 组的 workflowEngine 隔离
+  > - 安装器不再按 DSH 版本改写 workflow 行，预设原样读出、原样写回
+  > - 真实 DSH 套件不再断言 workflow 行必须 Active，改为只验预设健康与工具面
+  > - 宿主契约测试沿 extends 链读 CreateAgentOptions，兼容 0.4.0 的父接口
+  > - schemastery 开发依赖与 peer 范围扩到 3.21.x
+  > 
+  > Refs \#389
+
+- test(测试): 收紧 DSH 0.4 适配的回归守卫 ([9b63957](https://github.com/Miaotofu01/Study-Mate/commit/9b63957d845d746d786e9b65abd062c21c4ba291))
+
+  > 代码复查补三处：
+  > - 退役行守卫的模块名正则补上 \`@deepseek-ai/dsh-tool-workflow\`，并把 id 列表与
+  >   正则集中到同一个夹具，避免两边各自漂移
+  > - 宿主契约测试合并接口声明的两次查找，沿继承链读取的辅助函数改名
+  > - bundle 排障脚本按「启用中的那条」找 subagent 行，不再依赖声明顺序
+  > 
+  > Refs \#389
+
+- Merge pull request \#391 from Miaotofu01/fix/389-dsh-040 ([9837510](https://github.com/Miaotofu01/Study-Mate/commit/9837510a34391b335aff7845e22985b2f38a8aaa))
+
+  > fix(DSH): 适配 DSH 0.4.0，移除学习模式预设里的 workflow/ralph 行
+
+
+[完整比较](https://github.com/Miaotofu01/Study-Mate/compare/v2.2.0...v2.2.1)
+<!-- /studymate-release:v2.2.1 -->
+
 <!-- studymate-release:v2.2.0 -->
 ## [2.2.0](https://github.com/Miaotofu01/Study-Mate/releases/tag/v2.2.0) - 2026-12-16
 
