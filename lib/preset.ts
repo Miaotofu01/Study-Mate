@@ -15,10 +15,8 @@
    一套，分两次调用会让后一次把前一次那块剥掉。学习那一侧的返回值字段与托管块逐字不变，
    答疑那条另给 `qaConfig`（additive）。
 
-   **三件事，一件都不能少**：
+   **两件事，一件都不能少**：
 
-     · 按 dsh 版本改写预设里的 workflow 行（0.1.6 起 `ptc`，之前是 `worker-thread`），
-       写进 `--preset-target`；
      · 在 profile 的 `cordis.patch.yml` 里维护一段**带标记的托管块**（BEGIN/END），
        用户的其它配置一字不动——所以只在文本上拼接，不重新序列化整份 YAML；
      · 把该拦的情况**在写盘之前**全拦下（手动声明、符号链接、越界 profile 名……），
@@ -27,7 +25,7 @@
    `mode` 的三种取值对应三条安装路：
      · `bundle`      —— 由 DSH 插件在启动时注册（原生安装），不写独立声明，返回值里多带 `config`；
      · `declarative` —— 0.1.7-alpha.1+：把预设定声明成 `@deepseek-ai/dsh-agent-preset` 的一条 insert；
-     · `legacy`      —— 更老的宿主：只改 workflow 行，预设靠旧的预设目录加载。
+     · `legacy`      —— 更老的宿主：预设靠旧的预设目录加载。
 
    补丁文件的解析用的是 `lib/yaml.ts` 的解析器（开了 `tags`；块标量也一并打开，用户手写的
    补丁里可能有）。**插入位置**由本文件自己的行扫描定：解析器是行式的、不带 mark，
@@ -569,8 +567,6 @@ export function installPreset(options: InstallPresetOptions): PresetRegistration
   const version = native ? null : options.dshVersion ?? installedVersion();
   const modern = native || (version !== null && atLeast(version, '0.1.7-alpha.1'));
   if (handoff && !modern) throw new Error('切换原生安装需要 DSH 0.1.7-alpha.1+；旧版请使用默认 install');
-  const workflow = native || (version !== null && atLeast(version, '0.1.6-alpha.1'))
-    ? 'ptc' : 'worker-thread';
 
   const home = path.resolve(options.dshHome.replace(/^~(?=$|[/\\])/, os.homedir()));
   let profile = options.profile ?? 'web';
@@ -596,13 +592,11 @@ export function installPreset(options: InstallPresetOptions): PresetRegistration
   const presetIds = presets.map(preset => preset.id);
   const entryIds = new Set(presets.map(preset => presetEntryId(preset.id)));
 
-  // 每条预设的 workflow 行都按 dsh 版本就地在**它自己那份** agent.cordis.yml 上改写。
+  // 预设原样读出、原样写回：安装器不再按 dsh 版本改写其中的插件行
+  // （workflow/ralph 已在 DSH 0.4 退役，源文件里也不再声明它们）。
   const staged = presets.map(preset => {
     const file = path.join(preset.dir, 'agent.cordis.yml');
-    const agent = fs.readFileSync(file, 'utf8').replace(
-      /(@deepseek-ai\/dsh-workflow-|\bid: workflow-)(?:worker-thread|ptc)\b/g,
-      (_match, prefix: string) => prefix + workflow);
-    return { ...preset, file, agent };
+    return { ...preset, file, agent: fs.readFileSync(file, 'utf8') };
   });
 
   const patch = path.join(home, 'profiles', profile, 'cordis.patch.yml');

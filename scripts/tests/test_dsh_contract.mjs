@@ -191,9 +191,9 @@ test('宿主契约：反证——宿主校验器对已知不合规的 schema 必
 
 /** 截出某个 `export interface Name { ... }` 的完整块（含嵌套花括号）；找不到返回 null。 */
 function interfaceBlock(source, name) {
-  const at = source.indexOf(`export interface ${name}`);
-  if (at < 0) return null;
-  const start = source.indexOf('{', at);
+  const match = new RegExp(`(?:export\\s+)?interface\\s+${name}\\b`).exec(source);
+  if (match === null) return null;
+  const start = source.indexOf('{', match.index);
   let depth = 0;
   for (let index = start; index < source.length; index++) {
     if (source[index] === '{') depth++;
@@ -202,14 +202,35 @@ function interfaceBlock(source, name) {
   return null;
 }
 
-test('宿主契约：参考实现的 createWebhookSession 仍然带着那四个字段', async t => {
+/**
+ * 某个接口连同它 `extends` 的父接口声明。
+ *
+ * DSH 0.4 把 `agentOptions` / `setup` 从 `CreateAgentOptions` 挪进了父接口 `AgentStartOptions`；
+ * 只看一个接口自己的花括号会误报字段消失。
+ */
+function interfaceSource(source, name, seen = new Set()) {
+  if (seen.has(name)) return null;
+  seen.add(name);
+  const header = new RegExp(`(?:export\\s+)?interface\\s+${name}\\b([^{]*)\\{`).exec(source);
+  const block = interfaceBlock(source, name);
+  if (header === null || block === null) return null;
+  const clause = /\bextends\s+(.+)$/.exec(header[1].trim());
+  const parents = clause === null ? [] : clause[1].split(',')
+    .map(part => part.trim().replace(/<.*$/, '').split('.').pop())
+    .filter(Boolean);
+  return [block, ...parents.map(parent => interfaceSource(source, parent, seen)).filter(Boolean)].join('\n');
+}
+
+test('宿主契约：参考实现的 createWebhookSession 或类型声明仍然接受那四个字段', async t => {
   if (!requireRuntime(t)) return;
 
   // DSH 0.3 的 npm 包不再随附实验性的 `dsh-webhook`；退回宿主自己的类型声明，
-  // 它同样列出 `CreateAgentOptions` 的这四个字段（字段类型的出处见工程约束 §三）。
+  // `CreateAgentOptions` 连同继承的父接口要能给出这四个字段（字段类型的出处见工程约束 §三）。
   const webhook = hostModule(runtime, path.join('dsh-webhook', 'lib', 'types', 'session.js'));
   const types = hostModule(runtime, path.join('dsh-agent', 'lib', 'types', 'index.d.ts'));
-  const declared = types === null ? null : interfaceBlock(fs.readFileSync(types, 'utf8'), 'CreateAgentOptions');
+  const declared = types === null
+    ? null
+    : interfaceSource(fs.readFileSync(types, 'utf8'), 'CreateAgentOptions');
   const source = webhook !== null ? fs.readFileSync(webhook, 'utf8') : declared;
   if (source === null) {
     t.skip(`这份宿主安装里找不到 dsh-webhook 的 session.js，也找不到 dsh-agent 的 CreateAgentOptions 声明（${runtime}）：跳过`);

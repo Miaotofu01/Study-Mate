@@ -167,21 +167,16 @@ export function apply(ctx){
           scope=createScope(ctx,{});
           await ctx.agentPresets.mount(scope.ctx,'learning');
         }
-        const workflowName='@deepseek-ai/dsh-workflow-'+process.env.STUDYMATE_CLI_WORKFLOW;
         if(typeof registry.livePresetMounts==='function'){
           const learning=registry.livePresetMounts().filter(row=>row.presetId==='learning');
           assert.equal(learning.length,1);
           if(isModern)assert.deepEqual(await registry.auditRows(learning[0].tree),{failed:[],pending:[]});
           else assert.deepEqual(await registry.inactiveRows(learning[0].tree),[]);
-          const workflow=[...learning[0].tree.entries()].find(row=>row.options.name===workflowName);
-          assert.equal(workflow?.fiber?.state,2);
         }else{
           // 0.2.1 起注册表不再导出 livePresetMounts；新宿主改读服务自己的
           // compositionInventory()（与 test_dsh_runtime 同一口径）。
           const compositions=(await ctx.agentPresets.compositionInventory()).filter(item=>item.id==='learning');
           assert.equal(compositions.length,1);
-          const workflow=compositions[0].rows.find(row=>row.moduleName===workflowName);
-          assert.equal(workflow?.fiberState,2);
         }
       }
       result={ok:true,learning:expected,web:true};
@@ -195,11 +190,9 @@ export function apply(ctx){
   const overlay = path.join(directory, 'probe.patch.yml');
   fs.writeFileSync(overlay, JSON.stringify([{ insert: [{ id: 'studymate-cli-test-probe', name: probe }] }]));
   async function web(expected) {
-    const version = runtimeVersion(activeRuntime);
     const result = passed(await cli(['web', '--patch', overlay, '--host', '127.0.0.1', '--port', '0', '--no-open'],
       { STUDYMATE_CLI_EXPECT_LEARNING: String(expected), STUDYMATE_CLI_RUNTIME: activeRuntime,
-        STUDYMATE_CLI_MODERN: String(modern(activeRuntime)),
-        STUDYMATE_CLI_WORKFLOW: /^0\.1\.[0-5](?:-|$)/.test(version) ? 'worker-thread' : 'ptc' }));
+        STUDYMATE_CLI_MODERN: String(modern(activeRuntime)) }));
     const line = result.output.split(/\r?\n/).find(value => value.startsWith('STUDYMATE_CLI_PROBE '));
     assert.ok(line, redact(result.output));
     assert.equal(JSON.parse(line.slice('STUDYMATE_CLI_PROBE '.length)).ok, true, line);

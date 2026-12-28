@@ -96,22 +96,23 @@ function withoutDsh(t) {
   t.after(() => { process.env.PATH = previous; });
 }
 
-test('版本边界各自独立：workflow 在 0.1.6、声明式在 0.1.7（每级都要单独验）', (t) => {
+test('版本边界各自独立：声明式在 0.1.7（每级都要单独验），不再改写 workflow', (t) => {
   const f = fixture(t);
   const cases = [
-    ['0.1.5-rc.2', 'worker-thread', 'legacy'],
-    ['0.1.6-alpha.0', 'worker-thread', 'legacy'],
-    ['0.1.6-alpha.1', 'ptc', 'legacy'],
-    ['0.1.6-alpha.2', 'ptc', 'legacy'],
-    ['0.1.7-alpha.0', 'ptc', 'legacy'],
-    ['0.1.7-alpha.1', 'ptc', 'declarative'],
-    ['0.1.7', 'ptc', 'declarative'],
+    ['0.1.5-rc.2', 'legacy'],
+    ['0.1.6-alpha.0', 'legacy'],
+    ['0.1.6-alpha.1', 'legacy'],
+    ['0.1.6-alpha.2', 'legacy'],
+    ['0.1.7-alpha.0', 'legacy'],
+    ['0.1.7-alpha.1', 'declarative'],
+    ['0.1.7', 'declarative'],
   ];
-  for (const [version, workflow, mode] of cases) {
+  for (const [version, mode] of cases) {
     const result = invoke(f, { version });
     assert.equal(result.mode, mode, version);
-    assert.ok(fs.readFileSync(path.join(f.staged, 'agent.cordis.yml'), 'utf8')
-      .includes(`name: '@deepseek-ai/dsh-workflow-${workflow}'`), version);
+    assert.doesNotMatch(fs.readFileSync(path.join(f.staged, 'agent.cordis.yml'), 'utf8'),
+      /@deepseek-ai\/dsh-(?:workflow-|tool-ralph)|workflowEngine/,
+      `${version} 的预设不该再出现已退役的 workflow/ralph 行`);
   }
   invoke(f, { version: '0.1.5-rc.2' });
   assert.ok(!fs.readFileSync(f.patch, 'utf8').includes(BEGIN), 'legacy 不该留托管块');
@@ -163,7 +164,9 @@ test('暂存：--patch-output 保留活动补丁，托管行里内联活的插�
   assert.deepEqual(bash.disabled, { __jsExpr: "process.platform === 'win32'" },
     '!!js 要落成 DSH 的原生 JSON 表示');
   const delegation = registration.config.plugins.find(row => row.id === 'delegation');
-  assert.ok(delegation.config.some(row => row.name === '@deepseek-ai/dsh-workflow-ptc'));
+  assert.equal(delegation.isolate, undefined, 'delegation 组不再隔离已退役的 workflowEngine');
+  assert.ok(!delegation.config.some(row => ['workflow-ptc', 'tool-workflow', 'tool-ralph'].includes(row.id)),
+    '学习模式预设不再包含已退役的 workflow/ralph 行');
 });
 
 test('手动声明的 learning 预设不被覆盖，且一个字都不写', (t) => {
@@ -256,9 +259,11 @@ test('bundle 模式：不读 dsh、不写 profile，直接给 DSH 一份可用 c
   const bash = config.plugins.find(row => row.id === 'tool-bash');
   assert.deepEqual(bash.disabled, { __jsExpr: "process.platform === 'win32'" });
   const delegation = config.plugins.find(row => row.id === 'delegation');
-  assert.ok(delegation.config.some(row => row.name === '@deepseek-ai/dsh-workflow-ptc'));
-  // workflow 行的改写仍然落在预设目录自己那份（安装器随后整目录替换到位）
-  assert.ok(fs.readFileSync(path.join(f.staged, 'agent.cordis.yml'), 'utf8').includes('dsh-workflow-ptc'));
+  assert.equal(delegation.isolate, undefined, 'delegation 组不再隔离已退役的 workflowEngine');
+  assert.ok(!delegation.config.some(row => ['workflow-ptc', 'tool-workflow', 'tool-ralph'].includes(row.id)),
+    '学习模式预设不再包含已退役的 workflow/ralph 行');
+  assert.doesNotMatch(fs.readFileSync(path.join(f.staged, 'agent.cordis.yml'), 'utf8'),
+    /@deepseek-ai\/dsh-(?:workflow-|tool-ralph)|workflowEngine/);
 });
 
 test('profile 补丁里的多行 plain 标量不挡注册（DSH 0.2.1 设置页的真实形态）', (t) => {
