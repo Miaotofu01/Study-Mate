@@ -87,9 +87,9 @@ try {
     const inventory = (await app.ctx.agentPresets.compositionInventory()).find(item => item.id === 'learning');
     assert.ok(inventory);
     assert.equal(inventory.broken, undefined);
-    for (const moduleName of ['@deepseek-ai/dsh-workflow-ptc', '@deepseek-ai/dsh-tool-present']) {
-      const row = inventory.rows.find(item => item.moduleName === moduleName);
-      assert.ok(row, `${moduleName} must exist`);
+    for (const moduleName of ['@deepseek-ai/dsh-tool-subagent', '@deepseek-ai/dsh-tool-present']) {
+      const row = inventory.rows.find(item => item.moduleName === moduleName && item.enabled);
+      assert.ok(row, `${moduleName} must exist and be enabled`);
       assert.equal(row.enabled, true, `${moduleName} must be enabled`);
       assert.equal(row.fiberState, 2, `${moduleName} must be active`);
     }

@@ -8,6 +8,7 @@ import test from 'node:test';
 import { supportsDsh, findDsh, isDesktopLauncher, desktopResourceDirs, defaultProfile, installPayload } from '../../bin/studymate.mjs';
 import { adaptSkill } from '../../bin/skill-compat.mjs';
 import { parseYaml } from '../../lib/yaml.ts';
+import { RETIRED_WORKFLOW_IDS, RETIRED_WORKFLOW_TEXT } from './fixtures/preset.mjs';
 import { missingTemplateFiles } from './fixtures/templates.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -242,10 +243,12 @@ test('install, reinstall and downgrade preserve workspace and unrelated profile 
     for (const child of Object.values(value)) collect(child);
   }
   collect(row.config.plugins);
-  assert.equal(plugins.find(plugin => plugin.id === 'workflow-ptc').name, '@deepseek-ai/dsh-workflow-ptc');
+  for (const retired of RETIRED_WORKFLOW_IDS) {
+    assert.ok(!plugins.some(plugin => plugin.id === retired), `学习模式预设不该再包含 ${retired}`);
+  }
   assert.deepEqual(plugins.find(plugin => plugin.id === 'skill-filesystem').config.customSkillDirs,
     [path.join(f.env.DSH_HOME, 'studymate', 'engine', 'preset', 'skills').split(path.sep).join('/')]);
-  assert.match(fs.readFileSync(f.preset, 'utf8'), /@deepseek-ai\/dsh-workflow-ptc/);
+  assert.doesNotMatch(fs.readFileSync(f.preset, 'utf8'), RETIRED_WORKFLOW_TEXT);
   // 安装完必须说清"会话开在哪"：会话目录不在工作区里时，StudyMate 每一步落盘都要授权。
   assert.match(result.stdout, /启动会话时把工作目录设为/);
   // 装出来的技能副本是本机口径：产物交接的 `.stage/` 约定保留，`/tmp` 写成这台机器的
@@ -266,12 +269,14 @@ test('install, reinstall and downgrade preserve workspace and unrelated profile 
   assert.equal(f.yaml(f.config).workspace, fs.realpathSync(workspace));
   assert.equal(f.yaml(f.config).custom, 'keep');
   assert.equal(fs.readFileSync(notes, 'utf8'), 'my learning notes');
-  for (const [version, workflow] of [['0.1.6-alpha.1', 'ptc'], ['0.1.5-rc.2', 'worker-thread']]) {
+  const installedPreset = fs.readFileSync(f.preset, 'utf8');
+  for (const version of ['0.1.6-alpha.1', '0.1.5-rc.2']) {
     f.version(version);
     result = f.install();
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.readFileSync(f.patch, 'utf8').trim(), original.trim());
-    assert.ok(fs.readFileSync(f.preset, 'utf8').includes(`@deepseek-ai/dsh-workflow-${workflow}`));
+    assert.equal(fs.readFileSync(f.preset, 'utf8'), installedPreset,
+      '安装器不再按 DSH 版本改写预设里的插件行');
   }
 });
 

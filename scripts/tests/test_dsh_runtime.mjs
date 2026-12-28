@@ -616,7 +616,6 @@ async function probe() {
         scope = createScope(app.ctx, {});
         await app.ctx.agentPresets.mount(scope.ctx, 'learning');
       }
-      const workflowName = `@deepseek-ai/dsh-workflow-${atLeastRelease(manifest.version, 1, 6) ? 'ptc' : 'worker-thread'}`;
       // 0.2.1 起注册表不再导出 `livePresetMounts`（0.2.0-rc.2 还有）。新宿主改读服务自己的
       // `compositionInventory()`：每行带 `moduleName` 与 `fiberState`（2 = Active），就是宿主
       // 给界面看的那份，断言的是同一件事。`resolve()` 已经给出 `broken`，行列状态只是复核。
@@ -625,8 +624,6 @@ async function probe() {
         assert.equal(mounts.length, 1, 'There must be exactly one learning composition');
         if (isModern) assert.deepEqual(await registry.auditRows(mounts[0].tree), { failed: [], pending: [] });
         else assert.deepEqual(await registry.inactiveRows(mounts[0].tree), []);
-        const workflow = [...mounts[0].tree.entries()].find(entry => entry.options.name === workflowName);
-        assert.equal(workflow?.fiber?.state, 2, 'The correct workflow must be Active');
         // #138：那条工具面行**只在原生安装时加**——声明式安装下本包不在 profile 里，模块解析不到，
         // 而一行起不来会让整条预设 broken（真 DSH 里验过）。所以按插件是否真的加载来判。
         if (nativeEntries.length === 1 && !nativeEntries[0].disabled) {
@@ -644,8 +641,6 @@ async function probe() {
         const compositions = (await app.ctx.agentPresets.compositionInventory())
           .filter(item => item.id === 'learning');
         assert.equal(compositions.length, 1, 'There must be exactly one learning composition');
-        const workflow = compositions[0].rows.find(row => row.moduleName === workflowName);
-        assert.equal(workflow?.fiberState, 2, 'The correct workflow must be Active');
         // 新宿主不再公开「预设那一层」的句柄；原生工具换到**会话作用域**里读——
         // 模型看到的那份正是 `schemas(agent)`，由下面 probeNativeTools 建起来的那条会话给。
         if (nativeEntries.length === 1 && !nativeEntries[0].disabled) {
