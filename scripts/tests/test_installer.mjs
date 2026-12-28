@@ -8,6 +8,7 @@ import test from 'node:test';
 import { supportsDsh, findDsh, isDesktopLauncher, desktopResourceDirs, defaultProfile, installPayload } from '../../bin/studymate.mjs';
 import { adaptSkill } from '../../bin/skill-compat.mjs';
 import { parseYaml } from '../../lib/yaml.ts';
+import { RETIRED_WORKFLOW_IDS, RETIRED_WORKFLOW_TEXT } from './fixtures/preset.mjs';
 import { missingTemplateFiles } from './fixtures/templates.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -242,13 +243,12 @@ test('install, reinstall and downgrade preserve workspace and unrelated profile 
     for (const child of Object.values(value)) collect(child);
   }
   collect(row.config.plugins);
-  for (const retired of ['workflow-ptc', 'tool-workflow', 'tool-ralph']) {
+  for (const retired of RETIRED_WORKFLOW_IDS) {
     assert.ok(!plugins.some(plugin => plugin.id === retired), `学习模式预设不该再包含 ${retired}`);
   }
   assert.deepEqual(plugins.find(plugin => plugin.id === 'skill-filesystem').config.customSkillDirs,
     [path.join(f.env.DSH_HOME, 'studymate', 'engine', 'preset', 'skills').split(path.sep).join('/')]);
-  assert.doesNotMatch(fs.readFileSync(f.preset, 'utf8'),
-    /@deepseek-ai\/dsh-(?:workflow-|tool-ralph)|workflowEngine/);
+  assert.doesNotMatch(fs.readFileSync(f.preset, 'utf8'), RETIRED_WORKFLOW_TEXT);
   // 安装完必须说清"会话开在哪"：会话目录不在工作区里时，StudyMate 每一步落盘都要授权。
   assert.match(result.stdout, /启动会话时把工作目录设为/);
   // 装出来的技能副本是本机口径：产物交接的 `.stage/` 约定保留，`/tmp` 写成这台机器的

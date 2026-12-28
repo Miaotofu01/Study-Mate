@@ -189,15 +189,17 @@ test('宿主契约：反证——宿主校验器对已知不合规的 schema 必
   });
 });
 
-/** 截出某个 `export interface Name { ... }` 的完整块（含嵌套花括号）；找不到返回 null。 */
-function interfaceBlock(source, name) {
-  const match = new RegExp(`(?:export\\s+)?interface\\s+${name}\\b`).exec(source);
+/** 某条接口声明：`extends` 子句与完整块（含嵌套花括号）；找不到返回 null。 */
+function interfaceDeclaration(source, name) {
+  const match = new RegExp(`(?:export\\s+)?interface\\s+${name}\\b([^{]*)\\{`).exec(source);
   if (match === null) return null;
   const start = source.indexOf('{', match.index);
   let depth = 0;
   for (let index = start; index < source.length; index++) {
     if (source[index] === '{') depth++;
-    else if (source[index] === '}' && --depth === 0) return source.slice(start, index + 1);
+    else if (source[index] === '}' && --depth === 0) {
+      return { header: match[1], block: source.slice(start, index + 1) };
+    }
   }
   return null;
 }
@@ -208,17 +210,16 @@ function interfaceBlock(source, name) {
  * DSH 0.4 把 `agentOptions` / `setup` 从 `CreateAgentOptions` 挪进了父接口 `AgentStartOptions`；
  * 只看一个接口自己的花括号会误报字段消失。
  */
-function interfaceSource(source, name, seen = new Set()) {
+function interfaceWithAncestors(source, name, seen = new Set()) {
   if (seen.has(name)) return null;
   seen.add(name);
-  const header = new RegExp(`(?:export\\s+)?interface\\s+${name}\\b([^{]*)\\{`).exec(source);
-  const block = interfaceBlock(source, name);
-  if (header === null || block === null) return null;
-  const clause = /\bextends\s+(.+)$/.exec(header[1].trim());
+  const declaration = interfaceDeclaration(source, name);
+  if (declaration === null) return null;
+  const clause = /\bextends\s+(.+)$/.exec(declaration.header.trim());
   const parents = clause === null ? [] : clause[1].split(',')
     .map(part => part.trim().replace(/<.*$/, '').split('.').pop())
     .filter(Boolean);
-  return [block, ...parents.map(parent => interfaceSource(source, parent, seen)).filter(Boolean)].join('\n');
+  return [declaration.block, ...parents.map(parent => interfaceWithAncestors(source, parent, seen)).filter(Boolean)].join('\n');
 }
 
 test('宿主契约：参考实现的 createWebhookSession 或类型声明仍然接受那四个字段', async t => {
@@ -230,7 +231,7 @@ test('宿主契约：参考实现的 createWebhookSession 或类型声明仍然�
   const types = hostModule(runtime, path.join('dsh-agent', 'lib', 'types', 'index.d.ts'));
   const declared = types === null
     ? null
-    : interfaceSource(fs.readFileSync(types, 'utf8'), 'CreateAgentOptions');
+    : interfaceWithAncestors(fs.readFileSync(types, 'utf8'), 'CreateAgentOptions');
   const source = webhook !== null ? fs.readFileSync(webhook, 'utf8') : declared;
   if (source === null) {
     t.skip(`这份宿主安装里找不到 dsh-webhook 的 session.js，也找不到 dsh-agent 的 CreateAgentOptions 声明（${runtime}）：跳过`);
