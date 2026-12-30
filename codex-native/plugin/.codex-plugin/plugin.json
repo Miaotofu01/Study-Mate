@@ -1,0 +1,28 @@
+{
+  "name": "studymate",
+  "description": "本地建课、阅读、答疑与实验。可独立使用，也可和同版 StudyMate 客户端共享课程、进度和笔记。",
+  "author": {
+    "name": "StudyMate · local Codex fork"
+  },
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "StudyMate · Codex",
+    "shortDescription": "生成课程和分层练习，检验实验并从共享工作区续学",
+    "longDescription": "在 Codex 规划课程，在本机阅读器做练习、记笔记和提问。可选接入 DSH 与 Antigravity 的学习目录，实验运行需要单独确认。",
+    "developerName": "StudyMate · local fork",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "brandColor": "#246A60",
+    "composerIcon": "./assets/logo.png",
+    "logo": "./assets/logo.png",
+    "defaultPrompt": [
+      "我想学一门课，请先确定目标，再生成大纲和首课。",
+      "继续上次的课，先核实我的作答记录。",
+      "给当前课补一道排错题和可复现的实验。"
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "StudyMate · Codex 学习工作台"
+  short_description: "从共享进度续学，生成带来源的课件、分层练习与可验证实验"
+  default_prompt: "用 $studymate:studymate 读取共享进度，先确认我的目标，再准备一节课和配套练习。"

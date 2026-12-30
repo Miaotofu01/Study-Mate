@@ -1,0 +1,20 @@
+{
+  "name": "studymate-local",
+  "interface": {
+    "displayName": "本地学习工具"
+  },
+  "plugins": [
+    {
+      "name": "studymate",
+      "source": {
+        "source": "local",
+        "path": "./plugins/studymate"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
